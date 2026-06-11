@@ -1,0 +1,217 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0"/>
+<title>FUNDUS · Relevamiento de Obra</title>
+<script src="https://unpkg.com/react@18/umd/react.development.js"></script>
+<script src="https://unpkg.com/react-dom@18/umd/react-dom.development.js"></script>
+<script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
+<style>
+  *{box-sizing:border-box;margin:0;padding:0;}
+  body{font-family:'Inter','Segoe UI',Arial,sans-serif;background:#F0F2F5;color:#1A1A2E;}
+  input,select,textarea,button{font-family:inherit;}
+</style>
+</head>
+<body>
+<div id="root"></div>
+<script>
+firebase.initializeApp({
+  apiKey:"AIzaSyCitlXMQnsgQ74UVCMwzDnrshkd",
+  authDomain:"fundus-arquitectura.firebaseapp.com",
+  databaseURL:"https://fundus-arquitectura-default-rtdb.firebaseio.com",
+  projectId:"fundus-arquitectura",
+  storageBucket:"fundus-arquitectura.firebasestorage.app",
+  messagingSenderId:"611206973133",
+  appId:"1:611206973133:web:4a27814c8295693536dc71"
+});
+const db=firebase.database();
+async function saveRelevamiento(data){
+  try{await db.ref('fundus_relevamientos_v1').push(data);return true;}
+  catch(e){console.error(e);return false;}
+}
+</script>
+<script type="text/babel">
+const {useState,useRef}=React;
+
+const C={bg:'#F0F2F5',dark:'#0F3460',accent:'#E94560',green:'#1B5E20',text:'#1A1A2E',muted:'#607D8B',white:'#FFFFFF',border:'#DDE1E7',inputBg:'#FAFBFC'};
+const s={
+  app:{minHeight:'100vh',backgroundColor:C.bg},
+  header:{backgroundColor:C.dark,padding:'14px 18px',display:'flex',alignItems:'center',gap:12,position:'sticky',top:0,zIndex:10,boxShadow:'0 2px 8px rgba(0,0,0,0.25)'},
+  page:{padding:16,maxWidth:600,margin:'0 auto'},
+  card:{backgroundColor:C.white,borderRadius:14,padding:18,marginBottom:14,boxShadow:'0 1px 4px rgba(0,0,0,0.07)'},
+  sectionLabel:{fontSize:11,fontWeight:800,color:C.muted,textTransform:'uppercase',letterSpacing:1.2,marginBottom:12},
+  label:{fontSize:13,fontWeight:600,color:C.muted,marginBottom:5,display:'block'},
+  input:{width:'100%',padding:'11px 14px',borderRadius:10,border:`1.5px solid ${C.border}`,fontSize:15,color:C.text,backgroundColor:C.inputBg,outline:'none',boxSizing:'border-box'},
+  textarea:{width:'100%',padding:'11px 14px',borderRadius:10,border:`1.5px solid ${C.border}`,fontSize:15,color:C.text,backgroundColor:C.inputBg,outline:'none',boxSizing:'border-box',minHeight:90,resize:'vertical',fontFamily:'inherit'},
+  select:{width:'100%',padding:'11px 36px 11px 14px',borderRadius:10,border:`1.5px solid ${C.border}`,fontSize:15,color:C.text,backgroundColor:C.inputBg,outline:'none',boxSizing:'border-box',cursor:'pointer'},
+  checkGrid:{display:'grid',gridTemplateColumns:'1fr 1fr',gap:8},
+  submitBtn:{width:'100%',padding:16,borderRadius:12,border:'none',backgroundColor:C.dark,color:C.white,fontSize:16,fontWeight:800,cursor:'pointer',boxShadow:'0 4px 14px rgba(15,52,96,0.35)'},
+};
+
+const TIPOS_PROBLEMA=['Plomería – agua fría/caliente','Plomería – desagüe/cloaca','Humedad / filtraciones','Impermeabilización / techo','Pintura interior','Pintura exterior / frente','Yesería / revoques','Cielorraso','Pisos y zócalos','Revestimientos / cerámicos','Carpintería (puertas/ventanas)','Herrería / rejas','Electricidad','Gas','Aire acondicionado','Otros'];
+const URGENCIA=['Alta — hay que ir ya','Media — esta semana','Baja — cuando se pueda'];
+const DIAS_LISTA=['Medio día','1 día','1 día y medio','2 días','2 días y medio','3 días','4 días','5 días','6 días','1 semana','1 semana y media','2 semanas','2 semanas y media','3 semanas','4 semanas','5 semanas','6 semanas'];
+const UNIDADES=['u','litros','kg','m','m²','m³','rollos','bolsas','cajas','tacho','cm'];
+const MATERIALES_LISTA=['Silicona blanca','Silicona antihongo blanca','Silicona transparente','Silicona pintable','Masilla sanitaria PARSEC','Masilla Ancaflex 32 kg','Adhesivo de contacto','Pegamento PVC','Perfil aluminio junta piso desnivel','Perfil aluminio recto','Yeso fino','Yeso grueso','Cal hidráulica','Cemento Portland','Arena fina','Arena gruesa','Placa Durlock estándar','Placa Durlock humedad','Cinta tramada Durlock','Cinta de papel Durlock','Tornillos Durlock','Perfil montante Durlock','Perfil solera Durlock','Pintura látex interior blanca','Pintura látex exterior blanca','Pintura látex cielorraso','Pintura esmalte sintético','Fijador al agua','Enduído interior','Enduído exterior','Pincel 1 pulgada','Pincel 2 pulgadas','Pincel 3 pulgadas','Pincel 4 pulgadas','Pincel angular fino','Rodillo lana 9 pulgadas','Rodillo lana 7 pulgadas','Rodillo espuma 9 pulgadas','Rodillo antigoteo','Cinta de pintor','Cartón corrugado','Lija 120','Lija 180','Lija 220','Lija 400','Cerámico 40x40','Cerámico 60x60','Porcelanato','Adhesivo para cerámica','Pastina','Zócalo cerámico','Caño PVC 4 pulgadas','Caño PVC 3 pulgadas','Caño PVC 2 pulgadas','Caño cobre 1/2 pulgada','Caño cobre 3/4 pulgada','Codo PVC 90°','Unión PVC','Llave de paso','Flexible sanitario','Teflon','Cable unipolar 2.5mm','Cable unipolar 4mm','Cañería corrugada','Llave simple','Tomacorriente','Disyuntor','Membrana líquida poliuretánica','Membrana asfáltica','Malla geotextil','Pintura impermeabilizante','Bolsa de escombros','Cinta transparente','Nylon','Guantes descartables','Madera pino 1x3','Madera pino 2x4','Terciado 18mm','Bisagra','Cerradura'];
+
+function fileToBase64(file){return new Promise((res,rej)=>{const r=new FileReader();r.onload=()=>res(r.result);r.onerror=rej;r.readAsDataURL(file);});}
+
+function App(){
+  const [step,setStep]=useState('form');
+  const [errors,setErrors]=useState({});
+  const [submitting,setSubmitting]=useState(false);
+  const inputRef=useRef();
+
+  const BLANK=()=>({inspector:'',fecha:new Date().toLocaleDateString('es-AR'),hora:new Date().toLocaleTimeString('es-AR',{hour:'2-digit',minute:'2-digit'}),edificio:'',piso:'',unidad:'',direccion:'',propietario:'',telefono:'',tipos:[],urgencia:'',descripcion:'',listaMateriales:[],diasSelect:'',diasCustom:'',personas:'',fotos:[],observaciones:''});
+  const [form,setForm]=useState(BLANK);
+  const upd=(f,v)=>setForm(p=>({...p,[f]:v}));
+  const toggleTipo=(t)=>upd('tipos',form.tipos.includes(t)?form.tipos.filter(x=>x!==t):[...form.tipos,t]);
+  const addFoto=async(files)=>{for(const file of Array.from(files)){if(!file.type.startsWith('image/'))continue;const b64=await fileToBase64(file);upd('fotos',[...form.fotos,{id:Date.now()+Math.random(),src:b64,name:file.name}]);}};
+
+  const validate=()=>{const e={};if(!form.direccion.trim())e.direccion='La dirección es obligatoria';if(form.tipos.length===0)e.tipos='Marcá al menos un tipo';if(!form.descripcion.trim())e.descripcion='Describí el problema';if(!form.urgencia)e.urgencia='Indicá la urgencia';setErrors(e);return Object.keys(e).length===0;};
+
+  const handleSubmit=async()=>{
+    if(!validate()){window.scrollTo({top:0,behavior:'smooth'});return;}
+    setSubmitting(true);
+    const diasFinal=form.diasSelect==='otro'?(form.diasCustom?`${form.diasCustom} días`:''):form.diasSelect;
+    const payload={...form,horasMO:diasFinal,id:`REL-${Date.now()}`,timestamp:new Date().toISOString(),estado:'Pendiente revisión'};
+    await saveRelevamiento(payload);
+    setSubmitting(false);setStep('success');
+  };
+
+  if(step==='success')return <div style={s.app}>
+    <header style={s.header}><div style={{color:C.white,fontWeight:800,fontSize:16}}>🏗 FUNDUS · Relevamiento</div></header>
+    <div style={{...s.page,textAlign:'center',paddingTop:60}}>
+      <div style={{fontSize:72,marginBottom:16}}>✅</div>
+      <h2 style={{fontSize:22,fontWeight:900,color:C.dark,marginBottom:8}}>¡Relevamiento enviado!</h2>
+      <p style={{color:C.muted,fontSize:15,marginBottom:32,lineHeight:1.6}}>Nicolás y Agustina ya pueden verlo en el sistema.</p>
+      <button style={{...s.submitBtn,maxWidth:280}} onClick={()=>{setForm(BLANK());setErrors({});setStep('form');}}>+ Nuevo relevamiento</button>
+    </div>
+  </div>;
+
+  return <div style={s.app}>
+    <header style={s.header}>
+      <div style={{flex:1}}>
+        <div style={{color:C.white,fontWeight:800,fontSize:16}}>🏗 FUNDUS · Relevamiento de obra</div>
+        <div style={{color:'rgba(255,255,255,0.6)',fontSize:12}}>{form.inspector?`Inspector: ${form.inspector}`:'Completá tu nombre abajo'}</div>
+      </div>
+    </header>
+    <div style={s.page}>
+
+      {/* UBICACIÓN */}
+      <div style={s.card}>
+        <div style={s.sectionLabel}>📍 Ubicación</div>
+        <div style={{marginBottom:14}}><label style={s.label}>Tu nombre</label><input value={form.inspector} onChange={e=>upd('inspector',e.target.value)} style={s.input} placeholder="Tu nombre"/></div>
+        <div style={{marginBottom:14}}><label style={s.label}>Dirección completa <span style={{color:C.accent}}> *</span></label><input value={form.direccion} onChange={e=>upd('direccion',e.target.value)} style={{...s.input,borderColor:errors.direccion?C.accent:C.border}} placeholder="Av. Corrientes 1234"/>{errors.direccion&&<div style={{color:C.accent,fontSize:13,marginTop:6,fontWeight:600}}>{errors.direccion}</div>}</div>
+        <div style={{display:'flex',gap:10}}>
+          <div style={{flex:1}}><label style={s.label}>Edificio</label><input value={form.edificio} onChange={e=>upd('edificio',e.target.value)} style={s.input} placeholder="Torre Sur"/></div>
+          <div style={{flex:1}}><label style={s.label}>Piso</label><input value={form.piso} onChange={e=>upd('piso',e.target.value)} style={s.input} placeholder="3"/></div>
+          <div style={{flex:1}}><label style={s.label}>Dpto</label><input value={form.unidad} onChange={e=>upd('unidad',e.target.value)} style={s.input} placeholder="B"/></div>
+        </div>
+        <div style={{display:'flex',gap:10,marginTop:14}}>
+          <div style={{flex:2}}><label style={s.label}>Propietario / Contacto</label><input value={form.propietario} onChange={e=>upd('propietario',e.target.value)} style={s.input} placeholder="García, Roberto"/></div>
+          <div style={{flex:1.5}}><label style={s.label}>Teléfono</label><input value={form.telefono} onChange={e=>upd('telefono',e.target.value)} style={s.input} type="tel" placeholder="11-5555-0000"/></div>
+        </div>
+      </div>
+
+      {/* TIPO */}
+      <div style={s.card}>
+        <div style={s.sectionLabel}>🔧 Tipo de problema</div>
+        <label style={s.label}>Marcá todo lo que aplica <span style={{color:C.accent}}>*</span></label>
+        <div style={s.checkGrid}>
+          {TIPOS_PROBLEMA.map(opt=>{const checked=form.tipos.includes(opt);return <div key={opt} style={{display:'flex',alignItems:'center',gap:8,padding:'9px 12px',borderRadius:10,border:`1.5px solid ${checked?C.dark:C.border}`,backgroundColor:checked?'#EBF0FA':C.white,cursor:'pointer',fontSize:13,fontWeight:checked?700:400,color:checked?C.dark:C.text}} onClick={()=>toggleTipo(opt)}><span style={{width:18,height:18,borderRadius:5,border:`2px solid ${checked?C.dark:C.border}`,backgroundColor:checked?C.dark:C.white,display:'flex',alignItems:'center',justifyContent:'center',flexShrink:0}}>{checked&&<span style={{color:C.white,fontSize:11,fontWeight:900}}>✓</span>}</span>{opt}</div>;})}
+        </div>
+        {errors.tipos&&<div style={{color:C.accent,fontSize:13,marginTop:8,fontWeight:600}}>{errors.tipos}</div>}
+      </div>
+
+      {/* DETALLE */}
+      <div style={s.card}>
+        <div style={s.sectionLabel}>📝 Detalle</div>
+        <div style={{marginBottom:14}}><label style={s.label}>Descripción <span style={{color:C.accent}}>*</span></label><textarea value={form.descripcion} onChange={e=>upd('descripcion',e.target.value)} style={{...s.textarea,borderColor:errors.descripcion?C.accent:C.border}} placeholder="Describí qué viste y qué hay que hacer..."/>{errors.descripcion&&<div style={{color:C.accent,fontSize:13,marginTop:6,fontWeight:600}}>{errors.descripcion}</div>}</div>
+        <div style={{marginBottom:14}}><label style={s.label}>Urgencia <span style={{color:C.accent}}>*</span></label><select value={form.urgencia} onChange={e=>upd('urgencia',e.target.value)} style={{...s.select,borderColor:errors.urgencia?C.accent:C.border}}><option value="">— Elegí la urgencia —</option>{URGENCIA.map(u=><option key={u} value={u}>{u}</option>)}</select>{errors.urgencia&&<div style={{color:C.accent,fontSize:13,marginTop:6,fontWeight:600}}>{errors.urgencia}</div>}</div>
+
+        {/* MATERIALES */}
+        <div style={{marginBottom:14}}>
+          <label style={s.label}>Materiales que hacen falta</label>
+          {form.listaMateriales.length>0&&<div style={{marginBottom:10}}>
+            <div style={{display:'grid',gridTemplateColumns:'2fr 0.7fr 1fr 1.5fr 28px',gap:5,marginBottom:4}}>{['Material','Cant.','Unidad','Obs.',''].map((h,i)=><div key={i} style={{fontSize:10,fontWeight:800,color:C.muted,textTransform:'uppercase'}}>{h}</div>)}</div>
+            {form.listaMateriales.map(mat=><div key={mat.id} style={{display:'grid',gridTemplateColumns:'2fr 0.7fr 1fr 1.5fr 28px',gap:5,marginBottom:6,alignItems:'center'}}>
+              {mat.esOtro?<input value={mat.nombre} onChange={e=>{const u=form.listaMateriales.map(m=>m.id===mat.id?{...m,nombre:e.target.value}:m);upd('listaMateriales',u);}} style={{...s.input,fontSize:13}} placeholder="Nombre"/>:<div style={{padding:'9px 10px',backgroundColor:'#EBF0FA',borderRadius:8,fontSize:13,fontWeight:600,color:'#0F3460',overflow:'hidden',textOverflow:'ellipsis',whiteSpace:'nowrap'}}>{mat.nombre}</div>}
+              <input type="number" value={mat.cantidad} onChange={e=>{const u=form.listaMateriales.map(m=>m.id===mat.id?{...m,cantidad:e.target.value}:m);upd('listaMateriales',u);}} style={{...s.input,fontSize:13,textAlign:'center'}} placeholder="0"/>
+              <select value={mat.unidad} onChange={e=>{const u=form.listaMateriales.map(m=>m.id===mat.id?{...m,unidad:e.target.value}:m);upd('listaMateriales',u);}} style={{...s.select,fontSize:13,padding:'9px 22px 9px 8px'}}>{UNIDADES.map(u=><option key={u} value={u}>{u}</option>)}</select>
+              <input value={mat.obs} onChange={e=>{const u=form.listaMateriales.map(m=>m.id===mat.id?{...m,obs:e.target.value}:m);upd('listaMateriales',u);}} style={{...s.input,fontSize:12}} placeholder="Detalle..."/>
+              <button onClick={()=>upd('listaMateriales',form.listaMateriales.filter(m=>m.id!==mat.id))} style={{background:'none',border:'none',cursor:'pointer',color:'#B71C1C',fontSize:18,lineHeight:1,padding:0}}>✕</button>
+            </div>)}
+          </div>}
+          <div style={{backgroundColor:'#F5F6FA',borderRadius:10,padding:12,border:'1.5px dashed #DDE1E7'}}>
+            <div style={{fontSize:12,fontWeight:700,color:C.muted,marginBottom:8}}>+ AGREGAR MATERIAL</div>
+            <select value="" onChange={e=>{const val=e.target.value;if(!val)return;const esOtro=val==='__otro__';const nuevo={id:Date.now().toString(),nombre:esOtro?'':val,cantidad:'',unidad:'u',obs:'',esOtro};upd('listaMateriales',[...form.listaMateriales,nuevo]);}} style={{...s.select,backgroundColor:C.white}}>
+              <option value="">— Elegí un material —</option>
+              {MATERIALES_LISTA.filter(m=>!form.listaMateriales.find(lm=>lm.nombre===m&&!lm.esOtro)).map(m=><option key={m} value={m}>{m}</option>)}
+              <option value="__otro__">✏ Otro (no está en la lista)</option>
+            </select>
+          </div>
+        </div>
+
+        {/* DÍAS */}
+        <div style={{display:'flex',gap:10}}>
+          <div style={{flex:1.5}}>
+            <label style={s.label}>Días de trabajo estimados</label>
+            <select value={DIAS_LISTA.includes(form.diasSelect)||form.diasSelect===''?form.diasSelect:'otro'} onChange={e=>{if(e.target.value!=='otro')upd('diasSelect',e.target.value);else upd('diasSelect','otro');}} style={s.select}>
+              <option value="">— Elegí —</option>
+              {DIAS_LISTA.map(d=><option key={d} value={d}>{d}</option>)}
+              <option value="otro">✏ Otro (escribí la cantidad)</option>
+            </select>
+            {form.diasSelect==='otro'&&<div style={{marginTop:10}}>
+              <label style={{...s.label,color:'#0F3460',marginBottom:6}}>Cantidad de días</label>
+              <input value={form.diasCustom} onChange={e=>{const val=e.target.value.replace(/\D/g,'').slice(0,3);upd('diasCustom',val);}} style={{...s.input,fontSize:20,fontWeight:700,textAlign:'center',letterSpacing:4,borderColor:'#0F3460',backgroundColor:'#EBF0FA'}} type="text" inputMode="numeric" maxLength={3} placeholder="000" autoFocus/>
+              {form.diasCustom&&<div style={{textAlign:'center',marginTop:6,fontSize:13,color:'#0F3460',fontWeight:700}}>{form.diasCustom} día{form.diasCustom!=='1'?'s':''} de trabajo</div>}
+            </div>}
+          </div>
+          <div style={{flex:1}}><label style={s.label}>Personas necesarias</label><input value={form.personas} onChange={e=>upd('personas',e.target.value)} style={s.input} type="number" placeholder="2"/></div>
+        </div>
+      </div>
+
+      {/* FOTOS */}
+      <div style={s.card}>
+        <div style={s.sectionLabel}>📷 Fotos del problema</div>
+        <p style={{fontSize:13,color:C.muted,marginBottom:12}}>Sacá fotos del problema. Hasta 8 imágenes.</p>
+        <div style={{display:'grid',gridTemplateColumns:'repeat(3,1fr)',gap:8,marginBottom:10}}>
+          {form.fotos.map(p=><div key={p.id} style={{position:'relative',aspectRatio:'1',borderRadius:10,overflow:'hidden',backgroundColor:C.bg}}>
+            <img src={p.src} alt={p.name} style={{width:'100%',height:'100%',objectFit:'cover'}}/>
+            <button style={{position:'absolute',top:4,right:4,backgroundColor:'rgba(183,28,28,0.85)',color:'#fff',border:'none',borderRadius:'50%',width:24,height:24,cursor:'pointer',fontSize:14,display:'flex',alignItems:'center',justifyContent:'center'}} onClick={()=>upd('fotos',form.fotos.filter(f=>f.id!==p.id))}>✕</button>
+          </div>)}
+          {form.fotos.length<8&&<div style={{aspectRatio:'1',borderRadius:10,border:`2px dashed ${C.border}`,backgroundColor:C.inputBg,cursor:'pointer',display:'flex',flexDirection:'column',alignItems:'center',justifyContent:'center',gap:4,color:C.muted,fontSize:12,fontWeight:600}} onClick={()=>inputRef.current?.click()}>
+            <span style={{fontSize:28}}>📷</span><span>Foto</span>
+          </div>}
+        </div>
+        <input ref={inputRef} type="file" accept="image/*" multiple capture="environment" style={{display:'none'}} onChange={e=>addFoto(e.target.files)}/>
+        {form.fotos.length===0&&<p style={{fontSize:12,color:'#90A4AE',textAlign:'center'}}>No hay fotos todavía</p>}
+      </div>
+
+      {/* OBSERVACIONES */}
+      <div style={s.card}>
+        <div style={s.sectionLabel}>💬 Observaciones adicionales</div>
+        <textarea value={form.observaciones} onChange={e=>upd('observaciones',e.target.value)} style={s.textarea} placeholder="Cualquier cosa que quieras agregar..."/>
+      </div>
+
+      <div style={{backgroundColor:'#E3F2FD',borderRadius:12,padding:'12px 16px',marginBottom:16}}>
+        <p style={{margin:0,fontSize:13,color:'#1565C0'}}>📅 {form.fecha} · {form.hora}</p>
+        <p style={{margin:'4px 0 0',fontSize:12,color:'#1976D2'}}>Al enviar, Nicolás y Agustina lo ven en su app al instante.</p>
+      </div>
+
+      <button style={{...s.submitBtn,opacity:submitting?0.7:1}} onClick={handleSubmit} disabled={submitting}>
+        {submitting?'⏳ Enviando...':'📤 Enviar relevamiento'}
+      </button>
+      <div style={{height:32}}/>
+    </div>
+  </div>;
+}
+
+ReactDOM.createRoot(document.getElementById('root')).render(<App/>);
+</script>
+</body>
+</html>

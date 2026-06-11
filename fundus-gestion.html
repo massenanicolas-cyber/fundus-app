@@ -1,0 +1,595 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>FUNDUS · Gestión de Obras</title>
+<script src="https://unpkg.com/react@18/umd/react.development.js"></script>
+<script src="https://unpkg.com/react-dom@18/umd/react-dom.development.js"></script>
+<script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
+<style>
+  *{box-sizing:border-box;margin:0;padding:0;}
+  body{font-family:'Inter','Segoe UI',Arial,sans-serif;background:#F0F2F5;color:#1A1A2E;}
+  input,select,textarea{font-family:inherit;}
+  button{font-family:inherit;}
+  ::-webkit-scrollbar{width:6px;}
+  ::-webkit-scrollbar-track{background:#F0F2F5;}
+  ::-webkit-scrollbar-thumb{background:#C0C0C0;border-radius:3px;}
+</style>
+</head>
+<body>
+<div id="root"></div>
+<script>
+firebase.initializeApp(
+  apiKey: "AIzaSyCitlXMQnsgQ74UVCMwzDnrshkd",
+  authDomain: "fundus-arquitectura.firebaseapp.com",
+  databaseURL: "https://fundus-arquitectura-default-rtdb.firebaseio.com",
+  projectId: "fundus-arquitectura",
+  storageBucket: "fundus-arquitectura.firebasestorage.app",
+  messagingSenderId: "611206973133",
+  appId: "1:611206973133:web:4a27814c8295693536dc71"
+);
+const db = firebase.database();
+function fbSet(path,data){return db.ref(path).set(data);}
+function fbGet(path){return db.ref(path).once('value').then(s=>s.exists()?s.val():null);}
+function fbListen(path,cb){db.ref(path).on('value',snap=>cb(snap.exists()?snap.val():null));return()=>db.ref(path).off();}
+function fbPush(path,data){return db.ref(path).push(data);}
+</script>
+<script type="text/babel">
+const {useState,useEffect,useRef,useCallback}=React;
+
+// ── STORAGE HELPERS ───────────────────────────────────────────────────────────
+function load(key,fallback){try{return JSON.parse(localStorage.getItem(key)||'null')||fallback;}catch{return fallback;}}
+function save(key,data){try{localStorage.setItem(key,JSON.stringify(data));}catch{}}
+function saveSync(key,data){save(key,data);try{fbSet(key,data);}catch(e){}}
+
+// ── CONSTANTS ─────────────────────────────────────────────────────────────────
+const ESTADOS=['Por visitar','En cotización','Cotizada','Anticipo pendiente','En ejecución','En pausa','Finalizada','Cobrada','Cancelada'];
+const ESTADOS_FACTURA=['Falta relevamiento','Relevada','Presupuestada','Anticipo facturado','Anticipo cobrado','Factura final enviada','Cobrada total','Cancelada'];
+const ESTADOS_CUOTA=['Pendiente','Facturada','Cobrada'];
+const MESES=['ENERO','FEBRERO','MARZO','ABRIL','MAYO','JUNIO','JULIO','AGOSTO','SEPTIEMBRE','OCTUBRE','NOVIEMBRE','DICIEMBRE'];
+const TIPOS=['Refacción integral','Remodelación','Pintura','Pisos','Plomería','Electricidad','Yesería/Raso','Carpintería','Impermeabilización','Múltiple','Otro'];
+const UNIDADES=['u','litros','kg','m','m²','m³','rollos','bolsas','cajas','tacho','cm'];
+const ESTADOS_CRM=['Cliente activo','Cliente recurrente','A contactar','En seguimiento','Inactivo'];
+const METODOS_PAGO=['Mercado Pago','Efectivo','Banco','Cheque'];
+const CATEG_ING=['Cobro de obra','Cobro parcial','Ingreso general','Otro ingreso'];
+const CATEG_EGR=['Compra materiales','Pago mano de obra','Retiro Nicolás','Retiro Agustina','Gasto general','Otro egreso'];
+const CUENTAS_INI=[{id:'mp',nombre:'Mercado Pago',color:'#00B9F5',saldo:0},{id:'efec',nombre:'Efectivo',color:'#4CAF50',saldo:0},{id:'banco',nombre:'Banco',color:'#1565C0',saldo:0}];
+const MATERIALES_LISTA=['Silicona blanca','Silicona antihongo blanca','Silicona transparente','Silicona pintable','Masilla sanitaria PARSEC','Masilla Ancaflex 32 kg','Adhesivo de contacto','Pegamento PVC','Perfil aluminio junta piso desnivel','Perfil aluminio recto','Yeso fino','Yeso grueso','Cal hidráulica','Cemento Portland','Arena fina','Arena gruesa','Placa Durlock estándar','Placa Durlock humedad','Cinta tramada Durlock','Cinta de papel Durlock','Tornillos Durlock','Perfil montante Durlock','Perfil solera Durlock','Pintura látex interior blanca','Pintura látex exterior blanca','Pintura látex cielorraso','Pintura esmalte sintético','Fijador al agua','Enduído interior','Enduído exterior','Pincel 1 pulgada','Pincel 2 pulgadas','Pincel 3 pulgadas','Pincel 4 pulgadas','Pincel angular fino','Rodillo lana 9 pulgadas','Rodillo lana 7 pulgadas','Rodillo espuma 9 pulgadas','Rodillo antigoteo','Cinta de pintor','Cartón corrugado','Lija 120','Lija 180','Lija 220','Lija 400','Cerámico 40x40','Cerámico 60x60','Porcelanato','Adhesivo para cerámica','Pastina','Zócalo cerámico','Caño PVC 4 pulgadas','Caño PVC 3 pulgadas','Caño PVC 2 pulgadas','Caño cobre 1/2 pulgada','Caño cobre 3/4 pulgada','Codo PVC 90°','Unión PVC','Llave de paso','Flexible sanitario','Teflon','Cable unipolar 2.5mm','Cable unipolar 4mm','Cañería corrugada','Llave simple','Tomacorriente','Disyuntor','Membrana líquida poliuretánica','Membrana asfáltica','Malla geotextil','Pintura impermeabilizante','Bolsa de escombros','Cinta transparente','Nylon','Guantes descartables','Madera pino 1x3','Madera pino 2x4','Terciado 18mm','Bisagra','Cerradura'];
+
+const ESTADO_CFG={'Por visitar':{bg:'#FFF9C4',text:'#F57F17',dot:'#F9A825'},'En cotización':{bg:'#FFF3E0',text:'#E65100',dot:'#FF9800'},'Cotizada':{bg:'#EDE7F6',text:'#4A148C',dot:'#7B1FA2'},'Anticipo pendiente':{bg:'#FFF8E1',text:'#FF6F00',dot:'#FFA000'},'En ejecución':{bg:'#E8F5E9',text:'#1B5E20',dot:'#43A047'},'En pausa':{bg:'#ECEFF1',text:'#546E7A',dot:'#90A4AE'},'Finalizada':{bg:'#E8F5E9',text:'#2E7D32',dot:'#66BB6A'},'Cobrada':{bg:'#C8E6C9',text:'#1B5E20',dot:'#2E7D32'},'Cancelada':{bg:'#FFCDD2',text:'#B71C1C',dot:'#E53935'},'Pendiente revisión':{bg:'#FCE4EC',text:'#880E4F',dot:'#E91E63'}};
+const C={dark:'#0F3460',accent:'#E94560',green:'#1B5E20',text:'#1A1A2E',muted:'#607D8B',white:'#FFFFFF',bg:'#F0F2F5',border:'#DDE1E7',lila:'#4A148C'};
+const fmt=n=>{if(!n&&n!==0)return'—';return'$'+Math.round(n).toLocaleString('es-AR');};
+function calcCosto(sects=[]){return sects.reduce((a,s)=>{const mat=(s.materiales||[]).reduce((b,m)=>b+(parseFloat(m.cantidad)||0)*(parseFloat(m.precio)||0),0);const mo=(s.mo||[]).reduce((b,m)=>b+(parseFloat(m.dias)||0)*(parseFloat(m.precio)||0)*(parseFloat(m.personas)||1),0);return a+mat+mo;},0);}
+function calcEsc(obra){const costoBase=obra.costoReal||calcCosto(obra.sectores);if(!costoBase)return null;const gext=(obra.gastosExtra||[]).reduce((a,g)=>a+(parseFloat(g.monto)||0),0);const costo=costoBase+gext;const conGan=costo*(1+(obra.pGanancia||0)/100);const conImpr=conGan*(1+(obra.pImprevistos||0)/100);const conOtros=conImpr*(1+(obra.pOtros||0)/100);const conImp=conOtros*(1+(obra.pImpuestos||0)/100);return{costoBase,gastosExtra:gext,costo,conGan,conImpr,conOtros,conImp,mGan:conGan-costo,mImpr:conImpr-conGan,mOtros:conOtros-conImpr,mImp:conImp-conOtros};}
+
+// ── STYLES ────────────────────────────────────────────────────────────────────
+const S={
+  app:{minHeight:'100vh',backgroundColor:C.bg},
+  nav:{backgroundColor:C.dark,padding:'0 16px',display:'flex',alignItems:'center',justifyContent:'space-between',height:56,position:'sticky',top:0,zIndex:100,boxShadow:'0 2px 8px rgba(0,0,0,0.3)'},
+  page:{padding:16,maxWidth:960,margin:'0 auto'},
+  card:{backgroundColor:C.white,borderRadius:12,padding:16,boxShadow:'0 1px 4px rgba(0,0,0,0.07)',marginBottom:12},
+  secLbl:{fontSize:11,fontWeight:700,color:C.muted,textTransform:'uppercase',letterSpacing:1.2,marginBottom:12},
+  label:{fontSize:12,fontWeight:600,color:'#455A64',marginBottom:4,display:'block'},
+  input:{width:'100%',padding:'9px 12px',borderRadius:8,border:`1.5px solid ${C.border}`,fontSize:14,color:C.text,backgroundColor:'#FAFBFC',outline:'none',boxSizing:'border-box'},
+  select:{width:'100%',padding:'9px 28px 9px 12px',borderRadius:8,border:`1.5px solid ${C.border}`,fontSize:14,color:C.text,backgroundColor:'#FAFBFC',outline:'none',boxSizing:'border-box',cursor:'pointer'},
+  row:{display:'flex',gap:10,flexWrap:'wrap'},
+  col:(f=1)=>({flex:f,minWidth:100}),
+  btn:(v='primary')=>({padding:'9px 16px',borderRadius:8,border:'none',cursor:'pointer',fontWeight:700,fontSize:13,
+    ...(v==='primary'?{backgroundColor:C.dark,color:C.white}:v==='accent'?{backgroundColor:C.accent,color:C.white}:v==='green'?{backgroundColor:C.green,color:C.white}:v==='danger'?{backgroundColor:'#B71C1C',color:C.white}:v==='orange'?{backgroundColor:'#E65100',color:C.white}:{backgroundColor:'transparent',color:C.dark,border:`1px solid ${C.dark}`})
+  }),
+};
+
+function Badge({estado}){const cfg=ESTADO_CFG[estado]||{bg:'#eee',text:'#333',dot:'#999'};return <span style={{display:'inline-flex',alignItems:'center',gap:5,padding:'3px 10px',borderRadius:20,fontSize:12,fontWeight:700,backgroundColor:cfg.bg,color:cfg.text}}><span style={{width:7,height:7,borderRadius:'50%',backgroundColor:cfg.dot}}/>{estado}</span>;}
+function KpiCard({label,value,sub,color=C.dark}){return <div style={{backgroundColor:color,borderRadius:12,padding:'14px 16px',flex:1,minWidth:130,boxShadow:'0 2px 8px rgba(0,0,0,0.1)'}}><div style={{fontSize:10,fontWeight:700,color:'rgba(255,255,255,0.65)',textTransform:'uppercase',letterSpacing:1}}>{label}</div><div style={{fontSize:22,fontWeight:900,color:C.white,margin:'3px 0 1px',lineHeight:1}}>{value}</div>{sub&&<div style={{fontSize:11,color:'rgba(255,255,255,0.55)'}}>{sub}</div>}</div>;}
+function Field({label,children}){return <div style={{marginBottom:12}}><label style={S.label}>{label}</label>{children}</div>;}
+function Sel({value,onChange,options,placeholder=''}){return <select value={value} onChange={e=>onChange(e.target.value)} style={S.select}><option value="">{placeholder||'—'}</option>{options.map(o=><option key={o} value={o}>{o}</option>)}</select>;}
+function NumIn({value,onChange,prefix='$',placeholder=''}){return <div style={{position:'relative'}}>{prefix&&<span style={{position:'absolute',left:10,top:'50%',transform:'translateY(-50%)',color:'#90A4AE',fontSize:12}}>{prefix}</span>}<input type="number" value={value||''} onChange={e=>onChange(Number(e.target.value))} placeholder={placeholder} style={{...S.input,paddingLeft:prefix?22:12}}/></div>;}
+function TabBtn({label,active,onClick,badge=0}){return <button onClick={onClick} style={{padding:'8px 12px',borderRadius:8,border:'none',cursor:'pointer',fontSize:13,fontWeight:active?700:500,backgroundColor:active?C.dark:'#F0F2F5',color:active?C.white:C.muted,display:'flex',alignItems:'center',gap:5}}>{label}{badge>0&&<span style={{backgroundColor:C.accent,color:C.white,borderRadius:10,padding:'1px 6px',fontSize:11,fontWeight:800}}>{badge}</span>}</button>;}
+
+// ── BLANK OBRA ────────────────────────────────────────────────────────────────
+function BLANK_OBRA(){return{id:Date.now().toString(),direccion:'',cliente:'',telefono:'',zona:'',estado:'Por visitar',estadoFactura:'Falta relevamiento',mes:'',materialesComprados:'No',tipoTrabajo:'',cotizado:0,costoReal:0,pGanancia:100,pImprevistos:5,pOtros:10,pImpuestos:3.5,observaciones:'',sectores:[],gastosExtra:[],cuotas:[{id:'c1',label:'Anticipo',pct:50,estado:'Pendiente',fecha:'',pagos:[]},{id:'c2',label:'Cuota intermedia',pct:0,estado:'Pendiente',fecha:'',pagos:[]},{id:'c3',label:'Saldo final',pct:50,estado:'Pendiente',fecha:'',pagos:[]}],fromRelevamiento:null};}
+
+// ── MODAL PAGO ────────────────────────────────────────────────────────────────
+function ModalPago({modal,setModal,cuentas,onConfirmar}){
+  const [m,setM]=useState(modal);
+  const upd=(f,v)=>setM(p=>({...p,[f]:v}));
+  return <div style={{position:'fixed',inset:0,backgroundColor:'rgba(0,0,0,0.5)',zIndex:999,display:'flex',alignItems:'center',justifyContent:'center',padding:16}}>
+    <div style={{backgroundColor:'#fff',borderRadius:16,padding:20,width:'100%',maxWidth:420,boxShadow:'0 8px 32px rgba(0,0,0,0.2)'}}>
+      <div style={{fontWeight:900,fontSize:16,color:C.dark,marginBottom:12}}>{m.tipo==='Ingreso'?'💰 Registrar ingreso':'💸 Registrar egreso'}</div>
+      {m.obraDir&&<div style={{fontSize:12,color:C.muted,marginBottom:12}}>Obra: {m.obraDir}</div>}
+      <Field label="Monto ($)"><input type="number" value={m.montoEdit} onChange={e=>upd('montoEdit',e.target.value)} style={{...S.input,fontSize:16,fontWeight:700}}/></Field>
+      <Field label="Cuenta"><select value={m.cuenta} onChange={e=>upd('cuenta',e.target.value)} style={S.select}>{cuentas.map(c=><option key={c.id} value={c.id}>{c.nombre} — Saldo: {fmt(c.saldo||0)}</option>)}</select></Field>
+      <Field label="Categoría"><select value={m.categoria} onChange={e=>upd('categoria',e.target.value)} style={S.select}>{(m.tipo==='Ingreso'?CATEG_ING:CATEG_EGR).map(c=><option key={c} value={c}>{c}</option>)}</select></Field>
+      <Field label="Descripción"><input value={m.desc||''} onChange={e=>upd('desc',e.target.value)} style={S.input} placeholder="Descripción del movimiento"/></Field>
+      <div style={{display:'flex',gap:8,marginTop:8}}>
+        <button onClick={()=>{onConfirmar(m);}} style={{...S.btn(m.tipo==='Ingreso'?'green':'danger'),flex:2,padding:11,fontSize:14}}>✓ Confirmar</button>
+        <button onClick={()=>setModal(null)} style={{...S.btn('ghost'),flex:1,padding:11}}>Cancelar</button>
+      </div>
+    </div>
+  </div>;
+}
+
+// ── DASHBOARD ─────────────────────────────────────────────────────────────────
+function Dashboard({obras,rels}){
+  const pend=rels.filter(r=>r.estado==='Pendiente revisión').length;
+  const totalCot=obras.reduce((a,o)=>a+(o.cotizado||0),0);
+  const escArr=obras.map(o=>calcEsc(o)).filter(Boolean);
+  const totalCalc=escArr.reduce((a,e)=>a+e.conImp,0);
+  const porCobrar=obras.filter(o=>!['Cobrada total','Cancelada'].includes(o.estadoFactura||'')).reduce((a,o)=>a+(o.cotizado||0),0);
+  return <div style={S.page}>
+    <div style={{marginBottom:18}}><h2 style={{margin:0,fontSize:20,fontWeight:900,color:C.dark}}>Dashboard 2026</h2><p style={{margin:'3px 0 0',color:C.muted,fontSize:13}}>Fundus de un vistazo</p></div>
+    {pend>0&&<div style={{backgroundColor:'#FCE4EC',borderRadius:12,padding:'12px 16px',marginBottom:14,display:'flex',gap:12,alignItems:'center'}}><span style={{fontSize:24}}>📋</span><div><div style={{fontWeight:800,color:'#880E4F',fontSize:14}}>{pend} relevamiento{pend!==1?'s':''} pendiente{pend!==1?'s':''} de Franco</div><div style={{fontSize:12,color:'#AD1457'}}>Ir a Relevamientos para revisarlos</div></div></div>}
+    <div style={{...S.row,marginBottom:12}}>
+      <KpiCard label="Total obras" value={obras.length} color={C.dark}/>
+      <KpiCard label="En ejecución" value={obras.filter(o=>o.estado==='En ejecución').length} color="#1B5E20"/>
+      <KpiCard label="Anticipo pend." value={obras.filter(o=>o.estado==='Anticipo pendiente').length} color="#FF6F00"/>
+      <KpiCard label="Por visitar" value={obras.filter(o=>o.estado==='Por visitar').length} color="#E65100"/>
+    </div>
+    <div style={{...S.row,marginBottom:12}}>
+      <KpiCard label="Total cotizado" value={fmt(totalCot)} color="#1565C0"/>
+      <KpiCard label="Precio calculado" value={fmt(totalCalc)} color={C.lila}/>
+      <KpiCard label="Por cobrar" value={fmt(porCobrar)} color="#B71C1C"/>
+    </div>
+    <div style={S.card}>
+      <div style={S.secLbl}>Estado de obras</div>
+      {ESTADOS.map(e=>{const n=obras.filter(o=>o.estado===e).length;if(!n)return null;const cfg=ESTADO_CFG[e]||{dot:'#999',text:C.text};return <div key={e} style={{marginBottom:8}}><div style={{display:'flex',justifyContent:'space-between',marginBottom:2}}><span style={{fontSize:13,color:cfg.text,fontWeight:600}}>{e}</span><span style={{fontSize:12,color:C.muted}}>{n}</span></div><div style={{height:5,backgroundColor:'#F0F2F5',borderRadius:3}}><div style={{width:`${n/obras.length*100}%`,height:'100%',backgroundColor:cfg.dot,borderRadius:3}}/></div></div>;})}
+    </div>
+  </div>;
+}
+
+// ── LISTA OBRAS ───────────────────────────────────────────────────────────────
+function ListaObras({obras,onSelect,onNew,onDelete}){
+  const [fEst,setFEst]=useState('');const [fMes,setFMes]=useState('');const [fFact,setFFact]=useState('');const [buscar,setBuscar]=useState('');
+  const filtradas=obras.filter(o=>(!fEst||o.estado===fEst)&&(!fMes||o.mes===fMes)&&(!fFact||o.estadoFactura===fFact)&&(!buscar||[o.direccion,o.cliente,o.zona].join(' ').toLowerCase().includes(buscar.toLowerCase())));
+  return <div style={S.page}>
+    <div style={{display:'flex',justifyContent:'space-between',alignItems:'center',marginBottom:16}}>
+      <div><h2 style={{margin:0,fontSize:20,fontWeight:900,color:C.dark}}>Obras</h2><p style={{margin:'2px 0 0',color:C.muted,fontSize:13}}>{obras.length} registradas</p></div>
+      <button style={S.btn('accent')} onClick={onNew}>+ Nueva obra</button>
+    </div>
+    <div style={{...S.row,marginBottom:12}}>
+      <div style={S.col(2)}><input placeholder="🔍 Buscar..." value={buscar} onChange={e=>setBuscar(e.target.value)} style={{...S.input,fontSize:13}}/></div>
+      <div style={S.col(1)}><Sel value={fEst} onChange={setFEst} options={ESTADOS} placeholder="Estado"/></div>
+      <div style={S.col(1)}><Sel value={fFact} onChange={setFFact} options={ESTADOS_FACTURA} placeholder="Factura"/></div>
+      <div style={S.col(1)}><Sel value={fMes} onChange={setFMes} options={MESES} placeholder="Mes"/></div>
+    </div>
+    {filtradas.length===0&&<div style={{...S.card,textAlign:'center',color:C.muted,padding:40}}>No hay obras que coincidan.</div>}
+    {filtradas.map(obra=>{
+      const esc=calcEsc(obra);const dif=obra.cotizado&&esc?(obra.cotizado-esc.conImp):null;
+      return <div key={obra.id} style={{...S.card,cursor:'pointer'}} onClick={()=>onSelect(obra)}>
+        <div style={{display:'flex',justifyContent:'space-between',alignItems:'flex-start',marginBottom:6}}>
+          <div style={{flex:1,marginRight:8}}><div style={{fontWeight:800,fontSize:15,color:C.dark,marginBottom:1}}>{obra.direccion}</div><div style={{fontSize:13,color:C.muted}}>{obra.cliente} · {obra.zona} · {obra.mes||'—'}</div></div>
+          <div style={{display:'flex',flexDirection:'column',alignItems:'flex-end',gap:4,flexShrink:0}}><Badge estado={obra.estado}/>{obra.estadoFactura&&<span style={{fontSize:11,color:'#1565C0',fontWeight:600}}>📄 {obra.estadoFactura}</span>}</div>
+        </div>
+        <div style={{display:'flex',gap:14,fontSize:12,color:C.muted,flexWrap:'wrap'}}>
+          {obra.cotizado>0&&<span>Cotizado: <b style={{color:'#1565C0'}}>{fmt(obra.cotizado)}</b></span>}
+          {esc&&<span>Calculado: <b style={{color:C.lila}}>{fmt(esc.conImp)}</b></span>}
+          {dif!==null&&<span>Dif: <b style={{color:dif>=0?'#1B5E20':'#B71C1C'}}>{dif>=0?'+':''}{fmt(dif)}</b></span>}
+        </div>
+        <div style={{display:'flex',gap:6,marginTop:10}} onClick={e=>e.stopPropagation()}>
+          <button style={{...S.btn('ghost'),padding:'5px 10px',fontSize:12}} onClick={()=>onSelect(obra)}>Ver / Editar</button>
+          <button style={{...S.btn('danger'),padding:'5px 10px',fontSize:12}} onClick={()=>{if(window.confirm('¿Eliminar esta obra?'))onDelete(obra.id);}}>Eliminar</button>
+        </div>
+      </div>;
+    })}
+  </div>;
+}
+
+// ── RELEVAMIENTOS ─────────────────────────────────────────────────────────────
+function Relevamientos({rels,onConvertir,onDescartar}){
+  const pend=rels.filter(r=>r.estado==='Pendiente revisión');
+  const proc=rels.filter(r=>r.estado!=='Pendiente revisión');
+  const [openId,setOpenId]=useState(null);
+  return <div style={S.page}>
+    <div style={{marginBottom:16}}><h2 style={{margin:0,fontSize:20,fontWeight:900,color:C.dark}}>Relevamientos</h2><p style={{margin:'2px 0 0',color:C.muted,fontSize:13}}>{pend.length} pendientes</p></div>
+    {rels.length===0&&<div style={{...S.card,textAlign:'center',color:C.muted,padding:48}}><div style={{fontSize:48,marginBottom:12}}>📋</div><div style={{fontWeight:700,marginBottom:6}}>Sin relevamientos todavía</div><div style={{fontSize:13}}>Cuando completen el formulario aparece acá.</div></div>}
+    {pend.length>0&&<>
+      <div style={{...S.secLbl,marginBottom:8}}>⏳ PENDIENTES ({pend.length})</div>
+      {pend.map(r=><div key={r.id||r._fbKey} style={{...S.card,borderLeft:'4px solid #E91E63'}}>
+        <div style={{display:'flex',justifyContent:'space-between',alignItems:'flex-start'}}>
+          <div style={{flex:1}}>
+            <div style={{display:'flex',alignItems:'center',gap:8,marginBottom:4}}><Badge estado="Pendiente revisión"/><span style={{fontSize:11,color:C.muted}}>{r.fecha} · {r.inspector}</span></div>
+            <div style={{fontWeight:800,fontSize:15,color:C.dark}}>{r.direccion}</div>
+            {r.urgencia&&<div style={{fontSize:12,fontWeight:700,marginTop:3,color:r.urgencia.startsWith('Alta')?'#B71C1C':r.urgencia.startsWith('Media')?'#E65100':'#1B5E20'}}>⚡ {r.urgencia}</div>}
+            {r.tipos?.length>0&&<div style={{display:'flex',flexWrap:'wrap',gap:4,marginTop:6}}>{r.tipos.map(t=><span key={t} style={{fontSize:11,backgroundColor:'#FCE4EC',color:'#880E4F',borderRadius:20,padding:'2px 8px',fontWeight:600}}>{t}</span>)}</div>}
+          </div>
+          <button style={{background:'none',border:'none',cursor:'pointer',fontSize:20,color:C.muted}} onClick={()=>setOpenId(openId===r.id?null:r.id)}>{openId===r.id?'▲':'▼'}</button>
+        </div>
+        {openId===r.id&&<div style={{marginTop:12,borderTop:`1px solid ${C.border}`,paddingTop:12}}>
+          {r.descripcion&&<div style={{marginBottom:10}}><div style={S.secLbl}>Descripción</div><p style={{margin:0,fontSize:13,lineHeight:1.6}}>{r.descripcion}</p></div>}
+          {r.listaMateriales?.length>0&&<div style={{marginBottom:10}}><div style={S.secLbl}>Materiales ({r.listaMateriales.length})</div>{r.listaMateriales.map((m,i)=><div key={i} style={{fontSize:13,padding:'3px 0',borderBottom:'1px solid #F5F6FA'}}><b>{m.nombre}</b> — {m.cantidad} {m.unidad}{m.obs&&` · ${m.obs}`}</div>)}</div>}
+          {r.horasMO&&<div style={{fontSize:13,color:C.muted,marginBottom:8}}>⏱ <b>{r.horasMO}</b>{r.personas&&` · 👷 ${r.personas} persona${r.personas>1?'s':''}`}</div>}
+          {r.fotos?.length>0&&<div style={{marginBottom:12}}><div style={S.secLbl}>📷 Fotos ({r.fotos.length})</div><div style={{display:'grid',gridTemplateColumns:'repeat(auto-fill,minmax(80px,1fr))',gap:6}}>{r.fotos.map((f,i)=><img key={i} src={f.src} alt="" style={{width:'100%',aspectRatio:'1',objectFit:'cover',borderRadius:8,cursor:'pointer'}} onClick={()=>window.open(f.src,'_blank')}/>)}</div></div>}
+          <div style={{display:'flex',gap:8,marginTop:4}}>
+            <button style={S.btn('green')} onClick={()=>onConvertir(r)}>✅ Convertir en obra</button>
+            <button style={S.btn('danger')} onClick={()=>onDescartar(r.id||r._fbKey)}>Descartar</button>
+          </div>
+        </div>}
+      </div>)}
+    </>}
+    {proc.length>0&&<><div style={{...S.secLbl,marginTop:20,marginBottom:8}}>✅ PROCESADOS ({proc.length})</div>{proc.map(r=><div key={r.id||r._fbKey} style={{...S.card,opacity:0.6}}><div style={{fontSize:13,color:C.muted}}>{r.fecha} · {r.direccion}</div><div style={{fontSize:12,color:'#1B5E20',fontWeight:700,marginTop:2}}>✓ Procesado</div></div>)}</>}
+  </div>;
+}
+
+// ── FINANCIERO GLOBAL ─────────────────────────────────────────────────────────
+function FinancieroGlobal({obras}){
+  const grupos={'Cobradas total':obras.filter(o=>o.estadoFactura==='Cobrada total'),'Factura final enviada':obras.filter(o=>o.estadoFactura==='Factura final enviada'),'Anticipo cobrado':obras.filter(o=>o.estadoFactura==='Anticipo cobrado'),'Anticipo facturado':obras.filter(o=>o.estadoFactura==='Anticipo facturado'),'Presupuestadas':obras.filter(o=>o.estadoFactura==='Presupuestada'),'Sin datos':obras.filter(o=>!o.estadoFactura||o.estadoFactura==='Falta relevamiento')};
+  const totalCot=obras.reduce((a,o)=>a+(o.cotizado||0),0);
+  const totalCob=obras.filter(o=>o.estadoFactura==='Cobrada total').reduce((a,o)=>a+(o.cotizado||0),0);
+  const porCob=obras.filter(o=>!['Cobrada total','Cancelada'].includes(o.estadoFactura||'')).reduce((a,o)=>a+(o.cotizado||0),0);
+  return <div style={S.page}>
+    <div style={{marginBottom:18}}><h2 style={{margin:0,fontSize:20,fontWeight:900,color:C.dark}}>Financiero Global</h2><p style={{margin:'3px 0 0',color:C.muted,fontSize:13}}>Cobros y facturación</p></div>
+    <div style={{...S.row,marginBottom:14}}>
+      <KpiCard label="Total cotizado" value={fmt(totalCot)} color="#1565C0"/>
+      <KpiCard label="Cobrado total" value={fmt(totalCob)} color="#1B5E20"/>
+      <KpiCard label="Por cobrar" value={fmt(porCob)} color="#B71C1C"/>
+    </div>
+    {Object.entries(grupos).map(([grupo,lista])=>{
+      if(!lista.length)return null;
+      const total=lista.reduce((a,o)=>a+(o.cotizado||0),0);
+      return <div key={grupo} style={S.card}>
+        <div style={{display:'flex',justifyContent:'space-between',alignItems:'center',marginBottom:10}}><div style={S.secLbl}>{grupo} ({lista.length})</div>{total>0&&<span style={{fontWeight:800,color:C.dark,fontSize:13}}>{fmt(total)}</span>}</div>
+        {lista.map(o=><div key={o.id} style={{display:'flex',justifyContent:'space-between',alignItems:'flex-start',padding:'8px 0',borderBottom:'1px solid #F5F6FA'}}>
+          <div><div style={{fontSize:13,fontWeight:700,color:C.dark}}>{o.direccion}</div><div style={{fontSize:12,color:C.muted}}>{o.cliente} · {o.mes||'—'}</div>
+            {(o.cuotas||[]).length>0&&<div style={{display:'flex',gap:5,marginTop:4,flexWrap:'wrap'}}>{o.cuotas.filter(c=>c.pct>0).map(c=><span key={c.id} style={{fontSize:11,padding:'2px 8px',borderRadius:20,fontWeight:700,backgroundColor:c.estado==='Cobrada'?'#C8E6C9':c.estado==='Facturada'?'#EDE7F6':'#FFF9C4',color:c.estado==='Cobrada'?'#1B5E20':c.estado==='Facturada'?C.lila:'#F57F17'}}>{c.label} {c.pct}% — {c.estado}</span>)}</div>}
+          </div>
+          <div style={{textAlign:'right',flexShrink:0,marginLeft:8}}><div style={{fontWeight:800,color:'#1565C0',fontSize:13}}>{fmt(o.cotizado)}</div><Badge estado={o.estado}/></div>
+        </div>)}
+      </div>;
+    })}
+  </div>;
+}
+
+// ── BANCO ─────────────────────────────────────────────────────────────────────
+function Banco({banco,setBanco,obras,registrarMovimiento}){
+  const [subTab,setSubTab]=useState('resumen');
+  const [formMov,setFormMov]=useState({tipo:'Ingreso',cuenta:'mp',categoria:'Cobro de obra',monto:'',descripcion:'',obraId:'',fecha:new Date().toLocaleDateString('es-AR')});
+  const totalSaldo=(banco.cuentas||[]).reduce((a,c)=>a+(c.saldo||0),0);
+  const updCuenta=(id,field,val)=>setBanco(prev=>({...prev,cuentas:prev.cuentas.map(c=>c.id===id?{...c,[field]:val}:c)}));
+  const agregarCuenta=()=>setBanco(prev=>({...prev,cuentas:[...prev.cuentas,{id:'c'+Date.now(),nombre:'Nueva cuenta',color:'#607D8B',saldo:0}]}));
+  const submittMov=()=>{
+    if(!formMov.monto||!formMov.cuenta)return;
+    const obraDir=obras.find(o=>o.id===formMov.obraId)?.direccion||'';
+    registrarMovimiento({...formMov,monto:parseFloat(formMov.monto),obraDir,cuentaOrigen:formMov.cuenta,cuentaDestino:formMov.cuentaDestino});
+    setFormMov(p=>({...p,monto:'',descripcion:'',obraId:''}));
+  };
+  const cajaObras=obras.map(o=>{const movs=(banco.movimientos||[]).filter(m=>m.obraId===o.id);const entradas=movs.filter(m=>m.tipo==='Ingreso').reduce((a,m)=>a+(m.monto||0),0);const salidas=movs.filter(m=>m.tipo==='Egreso').reduce((a,m)=>a+(m.monto||0),0);return{...o,entradas,salidas,saldoObra:entradas-salidas,movs};}).filter(o=>o.entradas>0||o.salidas>0);
+  const tabBtn=(t,l)=><button onClick={()=>setSubTab(t)} style={{padding:'7px 12px',borderRadius:7,border:'none',cursor:'pointer',fontSize:13,fontWeight:subTab===t?700:500,backgroundColor:subTab===t?C.dark:'#F0F2F5',color:subTab===t?'#fff':C.muted}}>{l}</button>;
+  return <div style={S.page}>
+    <div style={{marginBottom:16}}><h2 style={{margin:0,fontSize:20,fontWeight:900,color:C.dark}}>Banco & Caja</h2></div>
+    <div style={{background:'linear-gradient(135deg,#0F3460,#1565C0)',borderRadius:14,padding:'18px 20px',marginBottom:14,color:'#fff'}}>
+      <div style={{fontSize:11,fontWeight:700,opacity:0.7,textTransform:'uppercase',letterSpacing:1}}>Saldo total consolidado</div>
+      <div style={{fontSize:32,fontWeight:900,margin:'4px 0 12px'}}>{fmt(totalSaldo)}</div>
+      <div style={{display:'flex',gap:10,flexWrap:'wrap'}}>{(banco.cuentas||[]).map(c=><div key={c.id} style={{backgroundColor:'rgba(255,255,255,0.12)',borderRadius:8,padding:'6px 12px',fontSize:12}}><div style={{opacity:0.8}}>{c.nombre}</div><div style={{fontWeight:800,fontSize:14}}>{fmt(c.saldo||0)}</div></div>)}</div>
+    </div>
+    <div style={{display:'flex',gap:6,marginBottom:14,flexWrap:'wrap'}}>
+      {tabBtn('resumen','Resumen')}{tabBtn('movimientos','Movimientos')}{tabBtn('nuevo','+ Nuevo mov.')}{tabBtn('cuentas','Cuentas')}{tabBtn('cajaObras','Por obra')}
+    </div>
+    {subTab==='resumen'&&<>
+      <div style={{display:'grid',gridTemplateColumns:'1fr 1fr',gap:10,marginBottom:12}}>
+        {(banco.cuentas||[]).map(c=>{const ing=(banco.movimientos||[]).filter(m=>(m.tipo==='Ingreso'&&m.cuenta===c.id)||(m.tipo==='Transferencia entre cuentas'&&m.cuentaDestino===c.id)).reduce((a,m)=>a+(m.monto||0),0);const egr=(banco.movimientos||[]).filter(m=>(m.tipo==='Egreso'&&m.cuenta===c.id)||(m.tipo==='Transferencia entre cuentas'&&m.cuentaOrigen===c.id)).reduce((a,m)=>a+(m.monto||0),0);return <div key={c.id} style={{...S.card,borderTop:`4px solid ${c.color}`,marginBottom:0}}><div style={{fontWeight:800,fontSize:14,color:C.dark,marginBottom:6}}>{c.nombre}</div><div style={{fontSize:22,fontWeight:900,color:c.color,marginBottom:6}}>{fmt(c.saldo||0)}</div><div style={{display:'flex',gap:12,fontSize:12,color:C.muted}}><span>↑ <b style={{color:'#1B5E20'}}>{fmt(ing)}</b></span><span>↓ <b style={{color:'#B71C1C'}}>{fmt(egr)}</b></span></div></div>;})}
+      </div>
+      <div style={S.card}><div style={S.secLbl}>Últimos movimientos</div>{(banco.movimientos||[]).slice(0,10).map((m,i)=><div key={i} style={{display:'flex',justifyContent:'space-between',alignItems:'center',padding:'7px 0',borderBottom:'1px solid #F5F6FA'}}><div><div style={{fontSize:13,fontWeight:600,color:C.dark}}>{m.descripcion||m.categoria}</div><div style={{fontSize:11,color:C.muted}}>{m.fecha} · {(banco.cuentas||[]).find(c=>c.id===m.cuenta)?.nombre||m.cuenta}</div>{m.obraDir&&<div style={{fontSize:11,color:'#1565C0'}}>🏗 {m.obraDir}</div>}</div><div style={{fontWeight:800,fontSize:14,color:m.tipo==='Ingreso'?'#1B5E20':m.tipo==='Egreso'?'#B71C1C':'#607D8B',whiteSpace:'nowrap',marginLeft:8}}>{m.tipo==='Ingreso'?'+':m.tipo==='Egreso'?'-':''} {fmt(m.monto||0)}</div></div>)}{(banco.movimientos||[]).length===0&&<div style={{textAlign:'center',color:C.muted,padding:20,fontSize:13}}>Sin movimientos todavía.</div>}</div>
+    </>}
+    {subTab==='movimientos'&&<div style={S.card}><div style={S.secLbl}>Todos los movimientos ({(banco.movimientos||[]).length})</div>{(banco.movimientos||[]).length===0&&<div style={{textAlign:'center',color:C.muted,padding:24}}>Sin movimientos.</div>}{(banco.movimientos||[]).map((m,i)=><div key={i} style={{display:'flex',justifyContent:'space-between',alignItems:'center',padding:'9px 0',borderBottom:'1px solid #F5F6FA'}}><div style={{flex:1}}><div style={{fontSize:13,fontWeight:700,color:C.dark}}>{m.descripcion||m.categoria}</div><div style={{fontSize:11,color:C.muted}}>{m.fecha} · {(banco.cuentas||[]).find(c=>c.id===m.cuenta)?.nombre||m.cuenta} · {m.categoria}</div>{m.obraDir&&<span style={{fontSize:11,backgroundColor:'#E3F2FD',padding:'1px 7px',borderRadius:20,color:'#1565C0'}}>🏗 {m.obraDir}</span>}</div><div style={{fontWeight:900,fontSize:15,color:m.tipo==='Ingreso'?'#1B5E20':m.tipo==='Egreso'?'#B71C1C':'#607D8B',marginLeft:10,whiteSpace:'nowrap'}}>{m.tipo==='Ingreso'?'+':m.tipo==='Egreso'?'-':''} {fmt(m.monto||0)}</div></div>)}</div>}
+    {subTab==='nuevo'&&<div style={S.card}>
+      <div style={S.secLbl}>Registrar movimiento manual</div>
+      <div style={{display:'flex',gap:8,flexWrap:'wrap',marginBottom:12}}>
+        {['Ingreso','Egreso','Transferencia entre cuentas'].map(t=><button key={t} onClick={()=>setFormMov(p=>({...p,tipo:t,categoria:t==='Ingreso'?'Cobro de obra':t==='Egreso'?'Gasto general':'Cobro de obra'}))} style={{padding:'7px 14px',borderRadius:8,border:'none',cursor:'pointer',fontWeight:700,fontSize:13,backgroundColor:formMov.tipo===t?(t==='Ingreso'?'#1B5E20':t==='Egreso'?'#B71C1C':'#1565C0'):'#F0F2F5',color:formMov.tipo===t?'#fff':C.muted}}>{t==='Ingreso'?'↑ Ingreso':t==='Egreso'?'↓ Egreso':'⇄ Transferencia'}</button>)}
+      </div>
+      <div style={{display:'grid',gridTemplateColumns:'1fr 1fr',gap:10,marginBottom:10}}>
+        <div><label style={S.label}>Cuenta</label><select value={formMov.cuenta} onChange={e=>setFormMov(p=>({...p,cuenta:e.target.value}))} style={S.select}>{(banco.cuentas||[]).map(c=><option key={c.id} value={c.id}>{c.nombre} — {fmt(c.saldo||0)}</option>)}</select></div>
+        {formMov.tipo==='Transferencia entre cuentas'&&<div><label style={S.label}>Cuenta destino</label><select value={formMov.cuentaDestino||''} onChange={e=>setFormMov(p=>({...p,cuentaDestino:e.target.value}))} style={S.select}><option value="">— Elegí —</option>{(banco.cuentas||[]).filter(c=>c.id!==formMov.cuenta).map(c=><option key={c.id} value={c.id}>{c.nombre}</option>)}</select></div>}
+        <div><label style={S.label}>Categoría</label><select value={formMov.categoria} onChange={e=>setFormMov(p=>({...p,categoria:e.target.value}))} style={S.select}>{(formMov.tipo==='Ingreso'?CATEG_ING:formMov.tipo==='Egreso'?CATEG_EGR:[...CATEG_ING,...CATEG_EGR]).map(c=><option key={c} value={c}>{c}</option>)}</select></div>
+        <div><label style={S.label}>Monto ($)</label><input type="number" value={formMov.monto} onChange={e=>setFormMov(p=>({...p,monto:e.target.value}))} style={S.input} placeholder="0"/></div>
+        <div><label style={S.label}>Fecha</label><input value={formMov.fecha} onChange={e=>setFormMov(p=>({...p,fecha:e.target.value}))} style={S.input} placeholder="dd/mm/aaaa"/></div>
+        <div><label style={S.label}>Vincular a obra</label><select value={formMov.obraId||''} onChange={e=>setFormMov(p=>({...p,obraId:e.target.value}))} style={S.select}><option value="">— Sin obra —</option>{obras.map(o=><option key={o.id} value={o.id}>{o.direccion}</option>)}</select></div>
+      </div>
+      <div style={{marginBottom:12}}><label style={S.label}>Descripción</label><input value={formMov.descripcion} onChange={e=>setFormMov(p=>({...p,descripcion:e.target.value}))} style={S.input} placeholder="Ej: Anticipo García - Corrientes 1234"/></div>
+      <button onClick={submittMov} style={{...S.btn(formMov.tipo==='Ingreso'?'green':formMov.tipo==='Egreso'?'danger':'primary'),width:'100%',padding:12,fontSize:14}}>{formMov.tipo==='Ingreso'?'↑ Registrar ingreso':formMov.tipo==='Egreso'?'↓ Registrar egreso':'⇄ Registrar transferencia'}</button>
+    </div>}
+    {subTab==='cuentas'&&<><div style={{display:'flex',justifyContent:'flex-end',marginBottom:10}}><button onClick={agregarCuenta} style={S.btn('primary')}>+ Nueva cuenta</button></div>{(banco.cuentas||[]).map(c=><div key={c.id} style={{...S.card,borderLeft:`4px solid ${c.color}`}}><div style={{display:'flex',gap:10,alignItems:'center'}}><input value={c.nombre} onChange={e=>updCuenta(c.id,'nombre',e.target.value)} style={{...S.input,fontWeight:700,flex:2}}/><input type="color" value={c.color} onChange={e=>updCuenta(c.id,'color',e.target.value)} style={{width:36,height:36,border:'none',borderRadius:6,cursor:'pointer',padding:2}}/><div style={{flex:1}}><label style={{fontSize:11,color:C.muted,display:'block',marginBottom:2}}>Saldo ($)</label><input type="number" value={c.saldo||0} onChange={e=>updCuenta(c.id,'saldo',parseFloat(e.target.value)||0)} style={{...S.input,fontSize:13}}/></div>{!['mp','efec','banco'].includes(c.id)&&<button onClick={()=>{if(window.confirm('¿Eliminar?'))setBanco(prev=>({...prev,cuentas:prev.cuentas.filter(x=>x.id!==c.id)}));}} style={{...S.btn('danger'),padding:'7px 10px',fontSize:12}}>✕</button>}</div></div>)}</>}
+    {subTab==='cajaObras'&&<>{cajaObras.length===0&&<div style={{...S.card,textAlign:'center',color:C.muted,padding:40}}>Cuando registres movimientos vinculados a obras, aparecen acá.</div>}{cajaObras.map(o=><div key={o.id} style={{...S.card,borderLeft:`4px solid ${o.saldoObra>=0?'#1B5E20':'#B71C1C'}`}}><div style={{display:'flex',justifyContent:'space-between',alignItems:'flex-start',marginBottom:8}}><div><div style={{fontWeight:800,fontSize:14,color:C.dark}}>{o.direccion}</div><div style={{fontSize:12,color:C.muted}}>{o.cliente}</div></div><div style={{textAlign:'right'}}><div style={{fontSize:18,fontWeight:900,color:o.saldoObra>=0?'#1B5E20':'#B71C1C'}}>{o.saldoObra>=0?'+':''}{fmt(o.saldoObra)}</div><div style={{fontSize:11,color:C.muted}}>Saldo de obra</div></div></div><div style={{display:'flex',gap:16,fontSize:12}}><span>↑ <b style={{color:'#1B5E20'}}>{fmt(o.entradas)}</b></span><span>↓ <b style={{color:'#B71C1C'}}>{fmt(o.salidas)}</b></span></div></div>)}</>}
+  </div>;
+}
+
+// ── CRM ───────────────────────────────────────────────────────────────────────
+function CRM({obras,clientes,setClientes}){
+  const [sel,setSel]=useState(null);const [nuevo,setNuevo]=useState(false);const [buscar,setBuscar]=useState('');
+  const [formN,setFormN]=useState({nombre:'',telefono:'',email:'',estado:'Cliente activo',notas:'',cumpleanos:'',direccion:'',zona:'',intereses:''});
+  const updCrm=(nombre,f,v)=>setClientes(prev=>{const ex=prev.find(c=>c.nombre===nombre);return ex?prev.map(c=>c.nombre===nombre?{...c,[f]:v}:c):[...prev,{nombre,estado:'Cliente activo',ultimoContacto:'',notas:'',[f]:v}];});
+  const desdObras=obras.reduce((acc,o)=>{if(!o.cliente)return acc;const ex=acc.find(c=>c.nombre===o.cliente);if(ex){ex.obras.push(o);}else acc.push({nombre:o.cliente,telefono:o.telefono||'',email:'',obras:[o],manual:false});return acc;},[]);
+  const soloManuales=clientes.filter(c=>!desdObras.find(d=>d.nombre===c.nombre));
+  const todos=[...desdObras.map(co=>{const crm=clientes.find(c=>c.nombre===co.nombre)||{};return{...co,...crm,obras:co.obras};},...soloManuales.map(c=>({...c,obras:[],manual:true}))].filter(c=>!buscar||c.nombre.toLowerCase().includes(buscar.toLowerCase())||c.telefono?.includes(buscar));
+  const guardarN=()=>{if(!formN.nombre.trim())return;setClientes(prev=>[...prev,{...formN,id:Date.now().toString(),ultimoContacto:''}]);setFormN({nombre:'',telefono:'',email:'',estado:'Cliente activo',notas:'',cumpleanos:'',direccion:'',zona:'',intereses:''});setNuevo(false);};
+  const EC={'Cliente activo':{bg:'#E3F2FD',text:'#1565C0'},'Cliente recurrente':{bg:'#C8E6C9',text:'#1B5E20'},'A contactar':{bg:'#FFF9C4',text:'#F57F17'},'En seguimiento':{bg:'#EDE7F6',text:'#4A148C'},'Inactivo':{bg:'#F5F5F5',text:'#607D8B'}};
+  if(sel){const cli=todos.find(c=>c.nombre===sel);return <div style={S.page}>
+    <div style={{display:'flex',alignItems:'center',gap:10,marginBottom:14}}>
+      <button style={{...S.btn('ghost'),padding:'6px 10px',fontSize:13}} onClick={()=>setSel(null)}>← Volver</button>
+      <h2 style={{margin:0,fontSize:17,fontWeight:900,color:C.dark,flex:1}}>{cli?.nombre}</h2>
+    </div>
+    <div style={{...S.row,marginBottom:12}}>
+      <KpiCard label="Obras" value={cli?.obras?.length||0} color={C.dark}/>
+      <KpiCard label="Total cotizado" value={fmt(cli?.obras?.reduce((a,o)=>a+(o.cotizado||0),0)||0)} color="#1565C0"/>
+    </div>
+    <div style={S.card}>
+      <div style={S.secLbl}>Datos de contacto</div>
+      <div style={{display:'grid',gridTemplateColumns:'1fr 1fr',gap:10}}>
+        {[['Teléfono','telefono','11-0000-0000'],['Email','email','cliente@mail.com'],['Cumpleaños','cumpleanos','dd/mm/aaaa'],['Dirección','direccion','Calle 123'],['Zona / Barrio','zona','Palermo'],['Intereses','intereses','jardín, reforma cocina']].map(([lbl,f,ph])=><div key={f}><label style={S.label}>{lbl}</label><input value={cli?.[f]||''} onChange={e=>updCrm(cli.nombre,f,e.target.value)} style={S.input} placeholder={ph}/></div>)}
+        <div><label style={S.label}>Estado CRM</label><select value={cli?.estado||''} onChange={e=>updCrm(cli.nombre,'estado',e.target.value)} style={S.select}>{ESTADOS_CRM.map(o=><option key={o}>{o}</option>)}</select></div>
+        <div><label style={S.label}>Último contacto</label><input value={cli?.ultimoContacto||''} onChange={e=>updCrm(cli.nombre,'ultimoContacto',e.target.value)} style={S.input} placeholder="dd/mm/aaaa"/></div>
+        <div><label style={S.label}>Próximo seguimiento</label><input value={cli?.proximoSeg||''} onChange={e=>updCrm(cli.nombre,'proximoSeg',e.target.value)} style={S.input} placeholder="dd/mm/aaaa — nota"/></div>
+      </div>
+    </div>
+    <div style={S.card}><div style={S.secLbl}>Historial de obras</div>{cli?.obras?.length===0&&<div style={{color:'#90A4AE',fontSize:13,textAlign:'center',padding:16}}>Sin obras.</div>}{cli?.obras?.map(o=><div key={o.id} style={{display:'flex',justifyContent:'space-between',padding:'8px 0',borderBottom:'1px solid #F5F6FA'}}><div><div style={{fontSize:13,fontWeight:700,color:C.dark}}>{o.direccion}</div><div style={{fontSize:12,color:C.muted}}>{o.tipoTrabajo||'—'} · {o.mes||'—'}</div></div><div style={{textAlign:'right'}}>{o.cotizado>0&&<div style={{fontWeight:800,color:'#1565C0',fontSize:13}}>{fmt(o.cotizado)}</div>}<Badge estado={o.estado}/></div></div>)}</div>
+    <div style={S.card}><div style={S.secLbl}>Notas de seguimiento</div><textarea value={cli?.notas||''} onChange={e=>updCrm(cli.nombre,'notas',e.target.value)} style={{...S.input,minHeight:100,resize:'vertical'}} placeholder="Próximo contacto, intereses, observaciones..."/></div>
+  </div>;}
+  return <div style={S.page}>
+    <div style={{display:'flex',justifyContent:'space-between',alignItems:'center',marginBottom:16}}><div><h2 style={{margin:0,fontSize:20,fontWeight:900,color:C.dark}}>CRM — Clientes</h2><p style={{margin:'2px 0 0',color:C.muted,fontSize:13}}>{todos.length} clientes</p></div><button onClick={()=>setNuevo(true)} style={S.btn('accent')}>+ Nuevo cliente</button></div>
+    <input placeholder="🔍 Buscar cliente..." value={buscar} onChange={e=>setBuscar(e.target.value)} style={{...S.input,marginBottom:14}}/>
+    {nuevo&&<div style={{...S.card,border:'2px solid #E94560',marginBottom:14}}>
+      <div style={{fontWeight:800,fontSize:15,color:C.dark,marginBottom:12}}>Nuevo cliente</div>
+      <div style={{display:'grid',gridTemplateColumns:'1fr 1fr',gap:10,marginBottom:10}}>
+        {[['Nombre *','nombre','García, Roberto'],['Teléfono','telefono','11-0000-0000'],['Email','email','cliente@mail.com'],['Cumpleaños','cumpleanos','dd/mm/aaaa'],['Dirección','direccion','Calle 123'],['Zona','zona','Palermo'],['Intereses','intereses','jardín, reforma']].map(([lbl,f,ph])=><div key={f}><label style={S.label}>{lbl}</label><input value={formN[f]} onChange={e=>setFormN(p=>({...p,[f]:e.target.value}))} style={S.input} placeholder={ph}/></div>)}
+        <div><label style={S.label}>Estado</label><select value={formN.estado} onChange={e=>setFormN(p=>({...p,estado:e.target.value}))} style={S.select}>{ESTADOS_CRM.map(o=><option key={o}>{o}</option>)}</select></div>
+      </div>
+      <div style={{marginBottom:10}}><label style={S.label}>Notas</label><textarea value={formN.notas} onChange={e=>setFormN(p=>({...p,notas:e.target.value}))} style={{...S.input,minHeight:60,resize:'vertical'}} placeholder="Cómo lo conociste, qué necesita..."/></div>
+      <div style={{display:'flex',gap:8}}><button onClick={guardarN} style={{...S.btn('green'),flex:2,padding:10}}>✓ Guardar cliente</button><button onClick={()=>setNuevo(false)} style={{...S.btn('ghost'),flex:1,padding:10}}>Cancelar</button></div>
+    </div>}
+    {todos.length===0&&!nuevo&&<div style={{...S.card,textAlign:'center',color:C.muted,padding:40}}>Los clientes aparecen automáticamente cuando cargás obras, o podés agregarlos manualmente.</div>}
+    {todos.map(cli=>{const ecfg=EC[cli.estado]||{bg:'#eee',text:'#333'};return <div key={cli.nombre} style={{...S.card,cursor:'pointer'}} onClick={()=>setSel(cli.nombre)}>
+      <div style={{display:'flex',justifyContent:'space-between',alignItems:'flex-start'}}><div style={{flex:1}}><div style={{fontWeight:800,fontSize:15,color:C.dark,marginBottom:2}}>{cli.nombre}</div><div style={{fontSize:13,color:C.muted,marginBottom:5}}>{cli.telefono||'Sin teléfono'}{cli.email&&` · ${cli.email}`}</div><div style={{display:'flex',gap:12,fontSize:12,color:C.muted,flexWrap:'wrap'}}><span>🏗 <b>{cli.obras.length}</b></span>{cli.obras.length>0&&<span>💰 <b style={{color:'#1565C0'}}>{fmt(cli.obras.reduce((a,o)=>a+(o.cotizado||0),0))}</b></span>}{cli.ultimoContacto&&<span>📅 <b>{cli.ultimoContacto}</b></span>}{cli.proximoSeg&&<span style={{color:C.lila}}>🔔 <b>{cli.proximoSeg.split('—')[0].trim()}</b></span>}{cli.cumpleanos&&<span>🎂 <b>{cli.cumpleanos}</b></span>}</div></div><span style={{fontSize:12,padding:'3px 10px',borderRadius:20,fontWeight:700,flexShrink:0,marginLeft:8,...ecfg}}>{cli.estado||'Cliente activo'}</span></div>
+      {cli.notas&&<div style={{marginTop:8,fontSize:12,color:C.muted,fontStyle:'italic',borderTop:'1px solid #F5F6FA',paddingTop:6}}>💬 {cli.notas.slice(0,90)}{cli.notas.length>90?'...':''}</div>}
+    </div>;})}
+  </div>;
+}
+
+// ── FORM OBRA ─────────────────────────────────────────────────────────────────
+function FormObra({obra:init,onSave,onBack,abrirModalPago}){
+  const [obra,setObra]=useState(init||BLANK_OBRA());const [tab,setTab]=useState('general');
+  const upd=(f,v)=>setObra(p=>({...p,[f]:v}));
+  const addSector=()=>upd('sectores',[...(obra.sectores||[]),{id:Date.now().toString(),label:'',materiales:[],mo:[]}]);
+  const updSector=(sid,f,v)=>upd('sectores',(obra.sectores||[]).map(s=>s.id===sid?{...s,[f]:v}:s));
+  const delSector=(sid)=>upd('sectores',(obra.sectores||[]).filter(s=>s.id!==sid));
+  const delMat=(sid,mid)=>updSector(sid,'materiales',(obra.sectores||[]).find(s=>s.id===sid)?.materiales.filter(m=>m.id!==mid)||[]);
+  const updMat=(sid,mid,f,v)=>updSector(sid,'materiales',(obra.sectores||[]).find(s=>s.id===sid)?.materiales.map(m=>m.id===mid?{...m,[f]:v}:m)||[]);
+  const addMO=(sid)=>updSector(sid,'mo',[...((obra.sectores||[]).find(s=>s.id===sid)?.mo||[]),{id:Date.now().toString(),desc:'Personal',dias:'1',precio:0,personas:1}]);
+  const updMO=(sid,mid,f,v)=>updSector(sid,'mo',(obra.sectores||[]).find(s=>s.id===sid)?.mo.map(m=>m.id===mid?{...m,[f]:v}:m)||[]);
+  const delMO=(sid,mid)=>updSector(sid,'mo',(obra.sectores||[]).find(s=>s.id===sid)?.mo.filter(m=>m.id!==mid)||[]);
+  const updCuota=(cid,f,v)=>upd('cuotas',(obra.cuotas||[]).map(c=>c.id===cid?{...c,[f]:v}:c));
+  const costoSecs=calcCosto(obra.sectores);const costoFinal=obra.costoReal||costoSecs;const esc=calcEsc({...obra,costoReal:costoFinal});
+  const SECT_COLORS=['#0F3460','#0277BD','#1B5E20','#E65100','#4A148C','#B71C1C'];
+  const tabs=[['general','General'],['costo','Costo de obra'],['financiero','Financiero'],['facturacion','Facturación'],obra.fromRelevamiento&&['relevamiento','Relevamiento']].filter(Boolean);
+  return <div style={S.page}>
+    <div style={{display:'flex',alignItems:'center',gap:10,marginBottom:14}}>
+      <button style={{...S.btn('ghost'),padding:'6px 10px',fontSize:13}} onClick={onBack}>← Volver</button>
+      <h2 style={{margin:0,fontSize:17,fontWeight:900,color:C.dark,flex:1,overflow:'hidden',textOverflow:'ellipsis',whiteSpace:'nowrap'}}>{obra.direccion||'Nueva obra'}</h2>
+      <button style={S.btn('green')} onClick={()=>onSave(obra)}>💾 Guardar</button>
+    </div>
+    {obra.fromRelevamiento&&<div style={{backgroundColor:'#FCE4EC',borderRadius:10,padding:'10px 14px',marginBottom:12,fontSize:13}}><b style={{color:'#880E4F'}}>📋 Creada desde relevamiento de {obra.fromRelevamiento.inspector}</b></div>}
+    <div style={{display:'flex',gap:6,marginBottom:14,flexWrap:'wrap'}}>{tabs.map(([k,l])=><button key={k} onClick={()=>setTab(k)} style={{padding:'8px 12px',borderRadius:8,border:'none',cursor:'pointer',fontSize:13,fontWeight:tab===k?700:500,backgroundColor:tab===k?C.dark:'#F0F2F5',color:tab===k?C.white:C.muted}}>{l}</button>)}</div>
+
+    {tab==='general'&&<div style={S.card}>
+      <div style={S.secLbl}>Datos de la obra</div>
+      <div style={S.row}><div style={S.col(2)}><Field label="Dirección / Obra"><input value={obra.direccion} onChange={e=>upd('direccion',e.target.value)} style={S.input} placeholder="Av. Corrientes 1234, Piso 3"/></Field></div><div style={S.col(1)}><Field label="Zona"><input value={obra.zona} onChange={e=>upd('zona',e.target.value)} style={S.input} placeholder="Palermo"/></Field></div></div>
+      <div style={S.row}><div style={S.col(2)}><Field label="Cliente"><input value={obra.cliente} onChange={e=>upd('cliente',e.target.value)} style={S.input} placeholder="García, Roberto"/></Field></div><div style={S.col(1)}><Field label="Teléfono"><input value={obra.telefono} onChange={e=>upd('telefono',e.target.value)} style={S.input} placeholder="11-5555-0000"/></Field></div></div>
+      <div style={S.row}><div style={S.col(1)}><Field label="Estado obra"><Sel value={obra.estado} onChange={v=>upd('estado',v)} options={ESTADOS}/></Field></div><div style={S.col(1)}><Field label="Mes"><Sel value={obra.mes} onChange={v=>upd('mes',v)} options={MESES}/></Field></div><div style={S.col(1)}><Field label="Tipo"><Sel value={obra.tipoTrabajo} onChange={v=>upd('tipoTrabajo',v)} options={TIPOS}/></Field></div></div>
+      <div style={S.row}><div style={S.col(1)}><Field label="Materiales"><Sel value={obra.materialesComprados} onChange={v=>upd('materialesComprados',v)} options={['Sí','No','Parcial']}/></Field></div></div>
+      <Field label="Observaciones"><textarea value={obra.observaciones} onChange={e=>upd('observaciones',e.target.value)} style={{...S.input,minHeight:70,resize:'vertical'}} placeholder="Notas sobre el cliente, acceso, etc."/></Field>
+    </div>}
+
+    {tab==='costo'&&<div>
+      <div style={{display:'flex',justifyContent:'space-between',alignItems:'center',marginBottom:12}}><p style={{margin:0,fontSize:13,color:C.muted}}>Desglosá materiales y MO por sector.</p><button style={S.btn('primary')} onClick={addSector}>+ Sector</button></div>
+      <div style={{...S.card,backgroundColor:'#F5F6FA'}}>
+        <div style={S.secLbl}>Costo manual (opcional)</div>
+        <div style={S.row}><div style={S.col(1)}><Field label="Costo real ($)"><NumIn value={obra.costoReal} onChange={v=>upd('costoReal',v)}/></Field></div>{costoSecs>0&&<div style={{...S.col(1),display:'flex',alignItems:'center',paddingTop:16}}><span style={{fontSize:13,color:C.muted}}>Calculado desde sectores: <b style={{color:C.dark}}>{fmt(costoSecs)}</b></span></div>}</div>
+      </div>
+      {(obra.sectores||[]).length===0&&<div style={{...S.card,textAlign:'center',color:C.muted,padding:32}}>Agregá sectores para desglosar materiales y MO.</div>}
+      {(obra.sectores||[]).map((sec,si)=>{
+        const tMat=(sec.materiales||[]).reduce((a,m)=>a+(parseFloat(m.cantidad)||0)*(parseFloat(m.precio)||0),0);
+        const tMO=(sec.mo||[]).reduce((a,m)=>a+(parseFloat(m.dias)||0)*(parseFloat(m.precio)||0)*(parseFloat(m.personas)||1),0);
+        const tSec=tMat+tMO;
+        return <div key={sec.id} style={{...S.card,borderLeft:`4px solid ${SECT_COLORS[si%6]}`}}>
+          <div style={{display:'flex',gap:8,alignItems:'center',marginBottom:10}}>
+            <span style={{fontWeight:800,fontSize:13,color:C.dark,whiteSpace:'nowrap'}}>Sector {si+1}</span>
+            <input value={sec.label} onChange={e=>updSector(sec.id,'label',e.target.value)} style={{...S.input,flex:1,fontSize:13}} placeholder="Ej: Piso 3 - Dpto B"/>
+            {tSec>0&&<span style={{fontWeight:700,color:C.dark,fontSize:13,whiteSpace:'nowrap'}}>{fmt(tSec)}</span>}
+            <button style={{background:'none',border:'none',cursor:'pointer',color:'#B71C1C',fontSize:18}} onClick={()=>delSector(sec.id)}>✕</button>
+          </div>
+          <div style={{marginBottom:10}}>
+            <div style={{display:'flex',justifyContent:'space-between',marginBottom:6}}><span style={{fontSize:11,fontWeight:700,color:'#1565C0',textTransform:'uppercase'}}>Materiales {tMat>0?`· ${fmt(tMat)}`:''}</span></div>
+            <select value="" onChange={e=>{const val=e.target.value;if(!val)return;const esOtro=val==='__otro__';const nuevo={id:Date.now().toString(),nombre:esOtro?'':val,cantidad:'',unidad:'u',precio:0,obs:'',esOtro};updSector(sec.id,'materiales',[...(sec.materiales||[]),nuevo]);}} style={{...S.select,fontSize:12,marginBottom:8,backgroundColor:'#EBF0FA'}}>
+              <option value="">+ Elegí de la lista de materiales…</option>
+              {MATERIALES_LISTA.filter(m=>!(sec.materiales||[]).find(lm=>lm.nombre===m&&!lm.esOtro)).map(m=><option key={m} value={m}>{m}</option>)}
+              <option value="__otro__">✏ Otro material</option>
+            </select>
+            {(sec.materiales||[]).map(m=><div key={m.id} style={{display:'grid',gridTemplateColumns:'2fr 0.6fr 0.8fr 1fr 1.2fr 22px',gap:5,marginBottom:5,alignItems:'center'}}>
+              {m.esOtro?<input value={m.nombre} onChange={e=>updMat(sec.id,m.id,'nombre',e.target.value)} style={{...S.input,fontSize:12}} placeholder="Nombre"/>:<div style={{padding:'7px 10px',backgroundColor:'#EBF0FA',borderRadius:7,fontSize:12,fontWeight:600,color:'#0F3460',overflow:'hidden',textOverflow:'ellipsis',whiteSpace:'nowrap'}}>{m.nombre}</div>}
+              <input type="number" value={m.cantidad} onChange={e=>updMat(sec.id,m.id,'cantidad',e.target.value)} style={{...S.input,fontSize:12,textAlign:'center'}} placeholder="Cant."/>
+              <select value={m.unidad} onChange={e=>updMat(sec.id,m.id,'unidad',e.target.value)} style={{...S.select,fontSize:12,padding:'7px 20px 7px 8px'}}>{UNIDADES.map(u=><option key={u} value={u}>{u}</option>)}</select>
+              <NumIn value={m.precio} onChange={v=>updMat(sec.id,m.id,'precio',v)} placeholder="Precio u."/>
+              <input value={m.obs} onChange={e=>updMat(sec.id,m.id,'obs',e.target.value)} style={{...S.input,fontSize:12}} placeholder="Obs."/>
+              <button style={{background:'none',border:'none',cursor:'pointer',color:'#B71C1C',fontSize:16,padding:0}} onClick={()=>delMat(sec.id,m.id)}>✕</button>
+            </div>)}
+          </div>
+          <div>
+            <div style={{display:'flex',justifyContent:'space-between',marginBottom:6}}><span style={{fontSize:11,fontWeight:700,color:'#1B5E20',textTransform:'uppercase'}}>MO {tMO>0?`· ${fmt(tMO)}`:''}</span><button style={{...S.btn('ghost'),padding:'2px 8px',fontSize:11,borderColor:'#1B5E20',color:'#1B5E20'}} onClick={()=>addMO(sec.id)}>+ MO</button></div>
+            {(sec.mo||[]).map(m=><div key={m.id} style={{display:'grid',gridTemplateColumns:'2fr 0.7fr 0.7fr 1.2fr 22px',gap:5,marginBottom:5,alignItems:'center'}}>
+              <input value={m.desc} onChange={e=>updMO(sec.id,m.id,'desc',e.target.value)} style={{...S.input,fontSize:12}} placeholder="Rol"/>
+              <input type="number" value={m.dias} onChange={e=>updMO(sec.id,m.id,'dias',e.target.value)} style={{...S.input,fontSize:12,textAlign:'center'}} placeholder="Días"/>
+              <input type="number" value={m.personas} onChange={e=>updMO(sec.id,m.id,'personas',e.target.value)} style={{...S.input,fontSize:12,textAlign:'center'}} placeholder="Pers."/>
+              <NumIn value={m.precio} onChange={v=>updMO(sec.id,m.id,'precio',v)} placeholder="$/día"/>
+              <button style={{background:'none',border:'none',cursor:'pointer',color:'#B71C1C',fontSize:16,padding:0}} onClick={()=>delMO(sec.id,m.id)}>✕</button>
+            </div>)}
+          </div>
+          {tSec>0&&<div style={{textAlign:'right',marginTop:8,fontSize:13,fontWeight:800,color:C.dark,borderTop:'1px solid #F5F6FA',paddingTop:6}}>Total sector: {fmt(tSec)}</div>}
+        </div>;
+      })}
+      {/* Gastos extra */}
+      {(obra.estado==='En ejecución'||obra.estado==='En pausa'||(obra.gastosExtra||[]).length>0)&&<div style={S.card}>
+        <div style={{display:'flex',justifyContent:'space-between',alignItems:'center',marginBottom:10}}>
+          <div><div style={S.secLbl}>⚠ Gastos extra de obra</div><div style={{fontSize:12,color:'#E65100',marginTop:-8,marginBottom:8}}>Imprevistos durante la ejecución.</div></div>
+          <button style={{...S.btn('orange'),padding:'6px 12px',fontSize:12}} onClick={()=>upd('gastosExtra',[...(obra.gastosExtra||[]),{id:Date.now().toString(),desc:'',monto:0}])}>+ Gasto extra</button>
+        </div>
+        {(obra.gastosExtra||[]).map(g=><div key={g.id} style={{display:'flex',gap:8,marginBottom:8,alignItems:'center'}}>
+          <input value={g.desc} onChange={e=>{const u2=(obra.gastosExtra||[]).map(x=>x.id===g.id?{...x,desc:e.target.value}:x);upd('gastosExtra',u2);}} style={{...S.input,flex:3,fontSize:13}} placeholder="Descripción del gasto extra"/>
+          <NumIn value={g.monto} onChange={v=>{const u2=(obra.gastosExtra||[]).map(x=>x.id===g.id?{...x,monto:v}:x);upd('gastosExtra',u2);}}/>
+          <button style={{background:'none',border:'none',cursor:'pointer',color:'#B71C1C',fontSize:18,padding:0,flexShrink:0}} onClick={()=>upd('gastosExtra',(obra.gastosExtra||[]).filter(x=>x.id!==g.id))}>✕</button>
+        </div>)}
+        {(obra.gastosExtra||[]).length>0&&<div style={{textAlign:'right',fontSize:13,fontWeight:800,color:'#E65100',borderTop:'1px solid #F5F6FA',paddingTop:8,marginTop:4}}>Total extra: {fmt((obra.gastosExtra||[]).reduce((a,g)=>a+(parseFloat(g.monto)||0),0))}</div>}
+      </div>}
+      {costoSecs>0&&<div style={{...S.card,backgroundColor:C.dark}}><div style={{display:'flex',justifyContent:'space-between'}}><span style={{color:'rgba(255,255,255,0.7)',fontSize:13}}>Costo total sectores</span><span style={{color:C.white,fontWeight:900,fontSize:18}}>{fmt(costoSecs)}</span></div></div>}
+    </div>}
+
+    {tab==='financiero'&&<>
+      <div style={S.card}>
+        <div style={S.secLbl}>Porcentajes — editá por obra</div>
+        <div style={S.row}>{[['% Ganancia','pGanancia'],['% Imprevistos','pImprevistos'],['% Otros costos','pOtros'],['% Impuestos','pImpuestos']].map(([lbl,f])=><div key={f} style={S.col(1)}><Field label={lbl}><NumIn value={obra[f]} onChange={v=>upd(f,v)} prefix="%"/></Field></div>)}</div>
+        <div style={{fontSize:12,color:C.muted,marginTop:4}}>"Otros costos": gastos administrativos/operativos. Hoy: {obra.pOtros}%.</div>
+      </div>
+      {esc&&<div style={S.card}>
+        <div style={S.secLbl}>Escalera de precios</div>
+        <div style={{display:'grid',gridTemplateColumns:'1fr 1fr 1fr',gap:4,marginBottom:6,paddingBottom:6,borderBottom:'1px solid #E0E0E0'}}>
+          {['Componente','Monto del %','Acumulado'].map(h=><span key={h} style={{fontSize:10,fontWeight:800,color:C.muted,textTransform:'uppercase',letterSpacing:0.8,textAlign:h!=='Componente'?'right':'left'}}>{h}</span>)}
+        </div>
+        {[['Costo real obra',null,esc.costo,'#455A64'],[`+ Ganancia ${obra.pGanancia}%`,esc.mGan,esc.conGan,'#1B5E20'],[`+ Imprevistos ${obra.pImprevistos}%`,esc.mImpr,esc.conImpr,'#E65100'],[`+ Otros costos ${obra.pOtros}%`,esc.mOtros,esc.conOtros,C.lila],[`+ Impuestos ${obra.pImpuestos}%`,esc.mImp,esc.conImp,'#B71C1C']].map(([lbl,monto,acum,col],i)=><div key={i} style={{display:'grid',gridTemplateColumns:'1fr 1fr 1fr',gap:4,padding:'8px 0',borderBottom:'1px solid #F5F6FA',alignItems:'center'}}>
+          <span style={{fontSize:13,color:C.muted,fontWeight:i===0?600:400,paddingLeft:i>0?14:0}}>{lbl}</span>
+          <span style={{fontSize:13,fontWeight:700,color:col,textAlign:'right'}}>{monto!==null?fmt(monto):'—'}</span>
+          <span style={{fontSize:13,fontWeight:600,color:'#455A64',textAlign:'right'}}>{fmt(acum)}</span>
+        </div>)}
+        <div style={{display:'grid',gridTemplateColumns:'1fr 1fr 1fr',gap:4,padding:'12px 0 4px',borderTop:'2px solid '+C.dark,marginTop:4,alignItems:'center'}}>
+          <span style={{fontSize:15,fontWeight:900,color:C.dark}}>PRECIO FINAL</span><span></span>
+          <span style={{fontSize:18,fontWeight:900,color:C.dark,textAlign:'right'}}>{fmt(esc.conImp)}</span>
+        </div>
+      </div>}
+    </>}
+
+    {tab==='facturacion'&&<>
+      <div style={S.card}>
+        <div style={S.secLbl}>Estado de facturación</div>
+        <Field label="Estado actual"><Sel value={obra.estadoFactura||''} onChange={v=>upd('estadoFactura',v)} options={ESTADOS_FACTURA}/></Field>
+        <Field label="Cotizado al cliente ($)"><NumIn value={obra.cotizado} onChange={v=>upd('cotizado',v)}/></Field>
+      </div>
+      <div style={S.card}>
+        <div style={S.secLbl}>Cuotas de cobro</div>
+        <div style={{fontSize:12,marginBottom:12,fontWeight:700,color:(obra.cuotas||[]).reduce((a,c)=>a+(c.pct||0),0)===100?'#1B5E20':'#B71C1C'}}>Total asignado: {(obra.cuotas||[]).reduce((a,c)=>a+(c.pct||0),0)}%{(obra.cuotas||[]).reduce((a,c)=>a+(c.pct||0),0)!==100&&' ← tiene que sumar 100%'}</div>
+        {(obra.cuotas||[]).map(c=><div key={c.id} style={{...S.card,backgroundColor:'#F8F9FA',marginBottom:8}}>
+          <div style={S.row}>
+            <div style={S.col(1.5)}><Field label="Nombre"><input value={c.label} onChange={e=>updCuota(c.id,'label',e.target.value)} style={S.input} placeholder="Anticipo"/></Field></div>
+            <div style={S.col(0.6)}><Field label="% del total"><input type="number" value={c.pct} onChange={e=>updCuota(c.id,'pct',Number(e.target.value))} style={{...S.input,textAlign:'center'}} min={0} max={100}/></Field></div>
+            <div style={S.col(1)}><Field label="Estado"><Sel value={c.estado} onChange={v=>updCuota(c.id,'estado',v)} options={ESTADOS_CUOTA}/></Field></div>
+            <div style={S.col(1)}><Field label="Fecha"><input value={c.fecha} onChange={e=>updCuota(c.id,'fecha',e.target.value)} style={S.input} placeholder="dd/mm/aaaa"/></Field></div>
+          </div>
+          {obra.cotizado>0&&c.pct>0&&<div style={{fontSize:12,color:C.muted,marginBottom:8}}>Monto de esta cuota: <b style={{color:C.dark}}>{fmt(obra.cotizado*c.pct/100)}</b></div>}
+          {/* Formas de pago múltiples */}
+          <div style={{borderTop:'1px solid #E0E0E0',paddingTop:8}}>
+            <div style={{fontSize:11,fontWeight:700,color:C.muted,marginBottom:6}}>FORMAS DE PAGO (hasta 3)</div>
+            {(c.pagos||[]).map((p,pi)=><div key={pi} style={{display:'grid',gridTemplateColumns:'1fr 1fr 1fr 22px',gap:6,marginBottom:5,alignItems:'center'}}>
+              <select value={p.metodo||''} onChange={e=>{const ps=[...(c.pagos||[])];ps[pi]={...ps[pi],metodo:e.target.value};updCuota(c.id,'pagos',ps);}} style={{...S.select,fontSize:12,padding:'7px 20px 7px 8px'}}><option value="">— Método —</option>{METODOS_PAGO.map(m=><option key={m} value={m}>{m}</option>)}</select>
+              <input type="number" value={p.monto||''} onChange={e=>{const ps=[...(c.pagos||[])];ps[pi]={...ps[pi],monto:e.target.value};updCuota(c.id,'pagos',ps);}} style={{...S.input,fontSize:12,textAlign:'right'}} placeholder="Monto $"/>
+              <input value={p.fecha||''} onChange={e=>{const ps=[...(c.pagos||[])];ps[pi]={...ps[pi],fecha:e.target.value};updCuota(c.id,'pagos',ps);}} style={{...S.input,fontSize:12}} placeholder="dd/mm/aaaa"/>
+              <button style={{background:'none',border:'none',cursor:'pointer',color:'#B71C1C',fontSize:16,padding:0}} onClick={()=>{const ps=(c.pagos||[]).filter((_,i)=>i!==pi);updCuota(c.id,'pagos',ps);}}>✕</button>
+            </div>)}
+            {(c.pagos||[]).length<3&&<button style={{...S.btn('ghost'),padding:'4px 10px',fontSize:11,marginTop:2}} onClick={()=>updCuota(c.id,'pagos',[...(c.pagos||[]),{metodo:'',monto:'',fecha:''}])}>+ Forma de pago</button>}
+            {(c.pagos||[]).length>0&&<div style={{fontSize:12,color:C.muted,marginTop:4}}>Total registrado: <b style={{color:C.dark}}>{fmt((c.pagos||[]).reduce((a,p)=>a+(parseFloat(p.monto)||0),0))}</b></div>}
+          </div>
+        </div>)}
+      </div>
+    </>}
+
+    {tab==='relevamiento'&&obra.fromRelevamiento&&<div style={S.card}>
+      <div style={S.secLbl}>📋 Relevamiento — {obra.fromRelevamiento.inspector} · {obra.fromRelevamiento.fecha}</div>
+      {obra.fromRelevamiento.tipos?.length>0&&<div style={{marginBottom:10}}><div style={{fontSize:11,fontWeight:700,color:C.muted,marginBottom:5}}>TIPOS</div><div style={{display:'flex',flexWrap:'wrap',gap:4}}>{obra.fromRelevamiento.tipos.map(t=><span key={t} style={{fontSize:12,backgroundColor:'#FCE4EC',color:'#880E4F',borderRadius:20,padding:'3px 10px',fontWeight:600}}>{t}</span>)}</div></div>}
+      {obra.fromRelevamiento.descripcion&&<div style={{marginBottom:10}}><div style={{fontSize:11,fontWeight:700,color:C.muted,marginBottom:4}}>DESCRIPCIÓN</div><p style={{margin:0,fontSize:13,lineHeight:1.6}}>{obra.fromRelevamiento.descripcion}</p></div>}
+      {obra.fromRelevamiento.fotos?.length>0&&<div><div style={{fontSize:11,fontWeight:700,color:C.muted,marginBottom:8}}>FOTOS ({obra.fromRelevamiento.fotos.length})</div><div style={{display:'grid',gridTemplateColumns:'repeat(auto-fill,minmax(90px,1fr))',gap:8}}>{obra.fromRelevamiento.fotos.map((f,i)=><img key={i} src={f.src} alt="" style={{width:'100%',aspectRatio:'1',objectFit:'cover',borderRadius:8,cursor:'pointer'}} onClick={()=>window.open(f.src,'_blank')}/>)}</div></div>}
+    </div>}
+
+    <div style={{display:'flex',gap:8,marginTop:14}}>
+      <button style={S.btn('green')} onClick={()=>onSave(obra)}>💾 Guardar obra</button>
+      <button style={S.btn('ghost')} onClick={onBack}>Cancelar</button>
+    </div>
+  </div>;
+}
+
+// ── APP ROOT ──────────────────────────────────────────────────────────────────
+function App(){
+  const [obras,setObras]       = useState(()=>load('fundus_obras_v1',[]));
+  const [rels,setRels]         = useState([]);
+  const [clientes,setClientes] = useState(()=>load('fundus_crm_v1',[]));
+  const [banco,setBanco]       = useState(()=>load('fundus_banco_v1',{cuentas:CUENTAS_INI,movimientos:[]}));
+  const [view,setView]         = useState('obras');
+  const [navTab,setNavTab]     = useState('obras');
+  const [selected,setSelected] = useState(null);
+  const [modalPago,setModalPago] = useState(null);
+
+  // Sync to Firebase + localStorage
+  useEffect(()=>{saveSync('fundus_obras_v1',obras);},[obras]);
+  useEffect(()=>{saveSync('fundus_crm_v1',clientes);},[clientes]);
+  useEffect(()=>{saveSync('fundus_banco_v1',banco);},[banco]);
+
+  // Listen Firebase for relevamientos in real time
+  useEffect(()=>{
+    const unsub=fbListen('fundus_relevamientos_v1',(data)=>{
+      if(data){
+        const arr=Object.entries(data).map(([k,v])=>({...v,_fbKey:k}));
+        arr.sort((a,b)=>new Date(b.timestamp||0)-new Date(a.timestamp||0));
+        setRels(arr);
+      } else setRels([]);
+    });
+    return ()=>unsub&&unsub();
+  },[]);
+
+  // Load from Firebase on start
+  useEffect(()=>{
+    fbGet('fundus_obras_v1').then(d=>{if(d&&Array.isArray(d)&&d.length>0)setObras(d);});
+    fbGet('fundus_crm_v1').then(d=>{if(d&&Array.isArray(d))setClientes(d);});
+    fbGet('fundus_banco_v1').then(d=>{if(d)setBanco(d);});
+  },[]);
+
+  const pendCount=rels.filter(r=>r.estado==='Pendiente revisión').length;
+
+  const registrarMovimiento=(mov)=>{
+    const nuevo={id:Date.now().toString(),fecha:new Date().toLocaleDateString('es-AR'),timestamp:new Date().toISOString(),...mov};
+    setBanco(prev=>{
+      const cuentas=prev.cuentas.map(c=>{
+        if(mov.tipo==='Transferencia entre cuentas'){if(c.id===mov.cuentaOrigen)return{...c,saldo:(c.saldo||0)-(mov.monto||0)};if(c.id===mov.cuentaDestino)return{...c,saldo:(c.saldo||0)+(mov.monto||0)};}
+        else if(mov.tipo==='Ingreso'&&c.id===mov.cuenta)return{...c,saldo:(c.saldo||0)+(mov.monto||0)};
+        else if(mov.tipo==='Egreso'&&c.id===mov.cuenta)return{...c,saldo:(c.saldo||0)-(mov.monto||0)};
+        return c;
+      });
+      return{cuentas,movimientos:[nuevo,...prev.movimientos]};
+    });
+  };
+
+  const abrirModalPago=(tipo,monto,desc,obraId,obraDir)=>setModalPago({tipo,monto,desc,obraId,obraDir,cuenta:'mp',categoria:tipo==='Ingreso'?'Cobro de obra':'Compra materiales',montoEdit:monto});
+
+  const handleSave=(obra)=>{setObras(prev=>{const e=prev.find(o=>o.id===obra.id);return e?prev.map(o=>o.id===obra.id?obra:o):[obra,...prev];});setView(navTab==='form'?'obras':navTab);};
+  const handleDelete=(id)=>setObras(prev=>prev.filter(o=>o.id!==id));
+  const handleConvertir=(rel)=>{const nueva={...BLANK_OBRA(),id:Date.now().toString(),direccion:[rel.direccion,rel.piso&&`Piso ${rel.piso}`,rel.unidad&&`Dpto ${rel.unidad}`].filter(Boolean).join(', '),cliente:rel.propietario||'',telefono:rel.telefono||'',mes:MESES[new Date().getMonth()],tipoTrabajo:rel.tipos?.[0]||'',observaciones:rel.descripcion||'',estadoFactura:'Relevada',fromRelevamiento:rel};setObras(prev=>[nueva,...prev]);setRels(prev=>prev.map(r=>(r.id||r._fbKey)===(rel.id||rel._fbKey)?{...r,estado:'Convertido'}:r));setSelected(nueva);setView('form');};
+  const handleDescartar=(id)=>{if(window.confirm('¿Descartar este relevamiento?'))setRels(prev=>prev.filter(r=>(r.id||r._fbKey)!==id));};
+  const changeTab=(t)=>{setNavTab(t);setView(t);};
+
+  const NAV=[['obras','Obras',0],['relevamientos','Relevamientos',pendCount],['financiero','Financiero',0],['banco','Banco',0],['crm','CRM',0],['dashboard','Dashboard',0]];
+
+  return <div style={S.app}>
+    <nav style={S.nav}>
+      <div style={{color:C.white,fontWeight:900,fontSize:16,display:'flex',alignItems:'center',gap:8}}><span>🏗</span><span>FUNDUS</span></div>
+      {view!=='form'&&<div style={{display:'flex',gap:3,flexWrap:'wrap'}}>{NAV.map(([t,l,b])=><button key={t} onClick={()=>changeTab(t)} style={{padding:'6px 10px',borderRadius:7,border:'none',cursor:'pointer',fontSize:12,fontWeight:navTab===t?700:500,backgroundColor:navTab===t?'#E94560':'transparent',color:navTab===t?'#fff':'rgba(255,255,255,0.75)',display:'flex',alignItems:'center',gap:4}}>{l}{b>0&&<span style={{backgroundColor:'#F9A825',color:'#1A1A2E',borderRadius:10,padding:'1px 5px',fontSize:10,fontWeight:800}}>{b}</span>}</button>)}</div>}
+    </nav>
+    {view==='obras'         && <ListaObras obras={obras} onSelect={o=>{setSelected(o);setView('form');}} onNew={()=>{setSelected(null);setView('form');}} onDelete={handleDelete}/>}
+    {view==='relevamientos' && <Relevamientos rels={rels} onConvertir={handleConvertir} onDescartar={handleDescartar}/>}
+    {view==='financiero'    && <FinancieroGlobal obras={obras}/>}
+    {view==='banco'         && <Banco banco={banco} setBanco={setBanco} obras={obras} registrarMovimiento={registrarMovimiento}/>}
+    {view==='crm'           && <CRM obras={obras} clientes={clientes} setClientes={setClientes}/>}
+    {view==='dashboard'     && <Dashboard obras={obras} rels={rels}/>}
+    {view==='form'          && <FormObra obra={selected} onSave={handleSave} onBack={()=>setView(navTab==='form'?'obras':navTab)} abrirModalPago={abrirModalPago}/>}
+    {modalPago&&<ModalPago modal={modalPago} setModal={setModalPago} cuentas={banco.cuentas} onConfirmar={(m)=>{registrarMovimiento({tipo:m.tipo,cuenta:m.cuenta,cuentaOrigen:m.cuenta,cuentaDestino:m.cuentaDestino,categoria:m.categoria,monto:parseFloat(m.montoEdit)||0,descripcion:m.desc,obraId:m.obraId,obraDir:m.obraDir});setModalPago(null);}}/>}
+  </div>;
+}
+
+ReactDOM.createRoot(document.getElementById('root')).render(<App/>);
+</script>
+</body>
+</html>
